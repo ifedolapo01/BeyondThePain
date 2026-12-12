@@ -20,3 +20,9 @@ export const useEmulators = process.env.NEXT_PUBLIC_FIREBASE_EMULATORS === "true
 
 export const EMULATOR_PROJECT_ID = "demo-beyond-the-pain";
 export const activeProjectId = useEmulators ? EMULATOR_PROJECT_ID : firebaseConfig.projectId;
+
+/**
+ * reCAPTCHA Enterprise site key for Firebase App Check (public by design). Until it
+ * is set in Vercel, App Check stays off and the site works exactly as before.
+ */
+export const recaptchaEnterpriseSiteKey = process.env.NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_SITE_KEY ?? "";

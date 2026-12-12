@@ -1,4 +1,5 @@
 import { upload } from "@vercel/blob/client";
+import { getAppCheckToken } from "@/lib/firebase";
 import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, type UploadKind } from "@/lib/uploadPolicy";
 
 const MAX_IMAGE_DIMENSION = 2000;
@@ -53,10 +54,12 @@ const UPLOAD_FAILED =
 
 async function uploadOne(pathname: string, body: Blob, contentType: string): Promise<string> {
   try {
+    const appCheckToken = await getAppCheckToken();
     const result = await upload(pathname, body, {
       access: "public",
       handleUploadUrl: "/api/upload",
       contentType,
+      headers: appCheckToken ? { "X-Firebase-AppCheck": appCheckToken } : undefined,
     });
     return result.url;
   } catch (error) {
