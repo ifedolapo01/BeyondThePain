@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useState } from "react";
-import { collection, doc, getDoc, serverTimestamp, writeBatch } from "firebase/firestore";
+import { collection, doc, serverTimestamp, writeBatch } from "firebase/firestore";
+import { getDocOnline } from "@/lib/firestore-read";
 import { auth, db } from "@/lib/firebase";
 
 type Kind = "stories" | "resources";
@@ -38,7 +39,7 @@ export default function ContentEditor({ kind, id, onSaved }: { kind: Kind; id: s
     setState("loading");
     setMessage(null);
     try {
-      const snap = await getDoc(doc(db, kind, id));
+      const snap = await getDocOnline(doc(db, kind, id));
       const d = snap.data() ?? {};
       setValues(Object.fromEntries(FIELDS[kind].map((f) => [f.key, (d[f.key] as string | null) ?? ""])));
       setOpen(true);

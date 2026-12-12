@@ -20,6 +20,7 @@ import {
 type State =
   | { kind: "loading" }
   | { kind: "missing" }
+  | { kind: "error" }
   | { kind: "ready"; item: LibraryItem; related: LibraryItem[] };
 
 export default function LibraryResourcePage({ params }: { params: Promise<{ id: string }> }) {
@@ -29,7 +30,14 @@ export default function LibraryResourcePage({ params }: { params: Promise<{ id: 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const item = await fetchLibraryItem(id);
+      let item: LibraryItem | null;
+      try {
+        item = await fetchLibraryItem(id);
+      } catch (e) {
+        console.error("Couldn't load the resource:", e);
+        if (!cancelled) setState({ kind: "error" });
+        return;
+      }
       if (cancelled) return;
       if (!item || item.status !== "published") {
         setState({ kind: "missing" });
@@ -50,6 +58,22 @@ export default function LibraryResourcePage({ params }: { params: Promise<{ id: 
       <div className="flex justify-center items-center py-24" role="status">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-secondary" aria-hidden="true"></div>
         <span className="sr-only">Loading resource…</span>
+      </div>
+    );
+  }
+
+  if (state.kind === "error") {
+    return (
+      <div className="max-w-xl mx-auto pt-16 px-4 text-center" role="alert">
+        <h1 className="text-2xl font-bold text-gray-900 mb-3">We couldn&apos;t load this resource</h1>
+        <p className="text-gray-700">Please check your connection and try again.</p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="mt-6 px-6 py-3 rounded-full bg-secondary text-white font-semibold hover:bg-secondary-hover"
+        >
+          Try again
+        </button>
       </div>
     );
   }
