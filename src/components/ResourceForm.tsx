@@ -79,8 +79,8 @@ export default function ResourceForm() {
         </div>
         <h2 className="text-2xl font-bold text-gray-900 mb-4">Thank You</h2>
         <p className="text-gray-600 mb-6">
-          Your tip has been received and is <strong>waiting for review</strong>. It will appear in the
-          community hub once a moderator has checked it.
+          Your tip has been received and is <strong>waiting for review</strong>. It will appear in
+          community tips once a moderator has checked it.
         </p>
         <button
           onClick={() => {

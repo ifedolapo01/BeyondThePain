@@ -39,6 +39,10 @@ export default function PrivacyPage() {
           <li>
             <strong>Comments:</strong> the comment, the name you enter and when you posted it.
           </li>
+          <li>
+            <strong>Resource suggestions:</strong> the resource name, link, publisher, category and note you enter,
+            your name if you give one, and when you sent it. Suggestions are never published: only moderators see them.
+          </li>
           <li>A record that you agreed to publication when you submitted.</li>
         </ul>
       </section>
