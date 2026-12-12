@@ -38,9 +38,9 @@ export default function MediaUploader({
     
     if (!files.length) return;
 
-    let newImages = [...images];
+    const newImages = [...images];
     let newVideo = video;
-    let newPreviews = { ...previews };
+    const newPreviews = { ...previews };
     let hasError = false;
 
     files.forEach((file) => {
@@ -119,39 +119,42 @@ export default function MediaUploader({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <label className="block text-sm font-medium text-gray-700">
-          Add Media <span className="text-gray-400 font-normal">(Optional)</span>
-        </label>
-        <span className="text-xs text-gray-400">
+        <span className="block text-sm font-medium text-gray-700">
+          Add Media <span className="text-gray-500 font-normal">(Optional)</span>
+        </span>
+        <span className="text-xs text-gray-600">
           {images.length}/{maxImages} images, {video ? 1 : 0}/{maxVideo} video
         </span>
       </div>
 
-      <div 
+      <button
+        type="button"
         onClick={() => fileInputRef.current?.click()}
-        className="w-full border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:bg-gray-50 hover:border-accent transition-colors cursor-pointer group"
+        className="w-full border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:bg-gray-50 hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:border-accent transition-colors cursor-pointer group"
       >
-        <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-3 group-hover:bg-accent/10 group-hover:text-accent transition-colors">
-          <svg className="w-6 h-6 text-gray-400 group-hover:text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <span className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-3 group-hover:bg-accent/10 group-hover:text-accent transition-colors">
+          <svg aria-hidden="true" className="w-6 h-6 text-gray-500 group-hover:text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
           </svg>
-        </div>
-        <p className="text-sm text-gray-600 font-medium">Click to upload photos or video</p>
-        <p className="text-xs text-gray-400 mt-1">PNG, JPG, WebP up to {maxImageSizeMB}MB. MP4, WebM up to {maxVideoSizeMB}MB.</p>
-        
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/png, image/jpeg, image/webp, video/mp4, video/webm"
-          multiple
-          className="hidden"
-          onChange={handleFileChange}
-        />
-      </div>
+        </span>
+        <span className="block text-sm text-gray-700 font-medium">Choose photos or a video</span>
+        <span className="block text-xs text-gray-600 mt-1">PNG, JPG, WebP up to {maxImageSizeMB}MB. MP4, WebM up to {maxVideoSizeMB}MB.</span>
+      </button>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/png, image/jpeg, image/webp, video/mp4, video/webm"
+        multiple
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={handleFileChange}
+      />
 
       <AnimatePresence>
         {error && (
           <motion.div 
+            role="alert"
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, height: 0 }}
@@ -176,13 +179,14 @@ export default function MediaUploader({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img 
                   src={previews[img.name]} 
-                  alt={`Preview ${idx}`} 
+                  alt={`Selected image ${idx + 1}`} 
                   className="w-full h-full object-cover"
                 />
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); removeImage(idx); }}
-                  className="absolute top-2 right-2 w-7 h-7 bg-black/50 hover:bg-red-500 text-white rounded-full flex items-center justify-center backdrop-blur-sm transition-colors opacity-0 group-hover:opacity-100"
+                  aria-label={`Remove image ${idx + 1}`}
+                  className="absolute top-2 right-2 w-7 h-7 bg-black/50 hover:bg-red-500 text-white rounded-full flex items-center justify-center backdrop-blur-sm transition-colors [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100"
                 >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -212,7 +216,8 @@ export default function MediaUploader({
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); removeVideo(); }}
-                  className="absolute top-2 right-2 w-7 h-7 bg-black/50 hover:bg-red-500 text-white rounded-full flex items-center justify-center backdrop-blur-sm transition-colors opacity-0 group-hover:opacity-100 z-10"
+                  aria-label="Remove video"
+                  className="absolute top-2 right-2 w-7 h-7 bg-black/50 hover:bg-red-500 text-white rounded-full flex items-center justify-center backdrop-blur-sm transition-colors [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100 z-10"
                 >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

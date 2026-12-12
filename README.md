@@ -1,71 +1,102 @@
-# 🌌 Beyond the Pain
+# Beyond the Pain
 
-**Beyond the Pain** is a compassionate, data-driven platform designed to empower individuals living with chronic pain. It provides a safe space to share stories, access curated resources, and track collective impact through community engagement.
+**Beyond the Pain** is a community platform where people living with sickle cell disease, and everyone whose life has been touched by it (parents, caregivers, family, friends, classmates, teachers, healthcare professionals and advocates), can share their experiences, find resources and better understand one another.
 
-![Beyond the Pain Banner](https://images.unsplash.com/photo-1551601651-2a8555f1a136?auto=format&fit=crop&q=80&w=1200)
+## Tech stack
 
-## ✨ Features
+- **Framework:** Next.js 16 (App Router) with React 19 and the React Compiler
+- **Styling:** Tailwind CSS v4, Framer Motion
+- **Backend:** Firebase Firestore and Authentication (Spark plan); media in Vercel Blob. The website is hosted on Vercel.
 
-- **📖 Story Sharing**: Submit and explore personal experiences categorized by Patients, Caregivers, and Observers.
-- **🛠️ Resource Hub**: A curated collection of tools, articles, and support systems for pain management.
-- **📊 Impact Dashboard**: Real-time visualization of community engagement and global reach.
-- **🛡️ Admin Moderation**: Secure dashboard for content review, archiving, and community safety.
-- **💫 Modern UX**: Built with fluid animations, glassmorphism, and a focus on accessibility.
+## Getting started
 
-## 🚀 Tech Stack
+```bash
+npm install
+npm run dev
+```
 
-- **Framework**: [Next.js 15 (App Router)](https://nextjs.org/)
-- **Styling**: [Tailwind CSS](https://tailwindcss.com/)
-- **Animations**: [Framer Motion](https://www.framer.com/motion/)
-- **Backend / Auth**: [Firebase](https://firebase.google.com/)
-- **Icons**: [Lucide React](https://lucide.dev/)
+Open <http://localhost:3000>. The Firebase web config lives in `src/lib/firebase.js` (these values are public by design; security comes from the rules below).
 
-## 🛠️ Getting Started
+## Content moderation model
 
-### Prerequisites
+| Content | Who can create | Goes live |
+|---|---|---|
+| Stories | Anyone (no account) | After an admin approves it |
+| Community tips/resources | Anyone (no account) | After an admin approves it |
+| Comments | Anyone (no account) | Immediately; admins can archive |
 
-- Node.js 18.17.0 or later
-- A Firebase project for authentication and database
+Every document carries a `status`: `pending`, `published`, `rejected` or `archived`. The public can only read `published` content. Every approve, reject and archive is recorded in the append-only `moderationLog` collection.
 
-### Installation
+Negative ("Be Wary") reviews of named hospitals or providers are no longer accepted from the public.
 
-1. **Clone the repository:**
+## Security rules
+
+Rules live in this repo and are the source of truth:
+
+- `firestore.rules`: Firestore access
+- `storage.rules`: the legacy Firebase Storage bucket (only used if the project is ever upgraded to Blaze)
+- `firestore.indexes.json`: composite indexes for the public queries
+
+Run the tests:
+
+```bash
+npm run test:rules   # security rules against local emulators (needs Java 11+)
+npm run test:unit    # upload policy enforced by /api/upload
+```
+
+The tests use the `demo-beyond-the-pain` project ID, so they never touch the live project.
+
+## Admins
+
+Being signed in is **not** enough to be an admin. An account is an admin only if a document exists at `admins/{uid}` in Firestore. To add one:
+
+1. Firebase console → Authentication → Users: find (or add) the user and copy their **User UID**.
+2. Firestore → Start collection `admins` → Document ID = that UID → add any field (e.g. `name: "Main admin"`).
+
+Keep public sign-up disabled: Authentication → Settings → User actions → untick **Enable create (sign-up)**.
+
+## Deploying the Phase 0 changes (order matters)
+
+Public pages now only show content whose `status` is `published`, and existing content has no `status` yet. Follow this order to keep the gap short:
+
+1. **Create your admin document** (see above).
+2. **Deploy the website** (push to the branch Vercel deploys).
+3. **Deploy Firestore rules and indexes:**
    ```bash
-   git clone https://github.com/ifedolapo01/BeyondThePain.git
-   cd BeyondThePain
+   npx firebase login
+   npx firebase deploy --only firestore:rules,firestore:indexes --project beyond-the-pain
    ```
+   - If asked whether to delete indexes that aren't in `firestore.indexes.json`, answer **No**.
+   - New indexes can take a few minutes to build; public lists may briefly show an error until they finish.
+4. **Run the one-time setup:** sign in at `/admin`. A yellow "One-time setup" card shows how much existing content needs updating. Click **Update**. Existing stories, resources and comments are marked as published; legacy negative hospital reviews move to **Pending** for review. Nothing is deleted.
 
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
+## Photo and video uploads (Vercel Blob)
 
-3. **Set up environment variables:**
-   Create a `.env.local` file in the root directory and add your Firebase credentials:
-   ```env
-   NEXT_PUBLIC_FIREBASE_API_KEY=your_key
-   NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=your_domain
-   NEXT_PUBLIC_FIREBASE_PROJECT_ID=your_project_id
-   NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=your_storage_bucket
-   NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
-   NEXT_PUBLIC_FIREBASE_APP_ID=your_app_id
-   ```
+Firebase Storage needs the paid Blaze plan (since February 2026), so new uploads go to **Vercel Blob** on the free Hobby allowance instead. On Hobby, going over the allowance **blocks Blob access for the rest of the 30-day period rather than billing you**. Check the current limits under Storage → your Blob store → Usage in the Vercel dashboard.
 
-4. **Run the development server:**
-   ```bash
-   npm run dev
-   ```
+How it works:
 
-Open [http://localhost:3000](http://localhost:3000) to see the platform in action.
+- The browser strips photo metadata, then asks `/api/upload` for a 10-minute upload token. The route only allows `stories|resources/<doc id>/<random uuid>.(jpg|mp4|webm)`, JPEG photos ≤ 5 MB and videos ≤ 25 MB, and never overwrites.
+- Files go straight from the browser to Blob; the route never handles file contents.
+- Firestore rules only accept media URLs on `*.public.blob.vercel-storage.com` inside the submission's own folder.
+- Videos load only their first frame until someone presses play, to save transfer allowance.
 
-## 🤝 Contributing
+To switch uploads on:
 
-We welcome contributions that align with our mission of supporting the chronic pain community. Please feel free to open issues or submit pull requests.
+1. Vercel dashboard → your project → **Storage** → **Create** → **Blob**, and connect it to the project. This adds `BLOB_READ_WRITE_TOKEN` automatically.
+2. Project → Settings → **Environment Variables**: add `NEXT_PUBLIC_MEDIA_UPLOADS_ENABLED` = `true`.
+3. Redeploy. Until both are in place, the upload controls stay hidden and text submissions work as normal.
 
-## 📄 License
+For local development, run `npx vercel env pull .env.local`, or copy both variables into `.env.local`.
 
-This project is licensed under the MIT License.
+Photos uploaded before this change live in the old Firebase Storage bucket, which a Spark-plan project can no longer serve. They will show as broken images until the project is upgraded or they are re-uploaded. `storage.rules` is kept for that bucket.
 
----
+## Privacy
 
-*Built with empathy for the chronic pain community.*
+- Contributors don't need an account and aren't asked for an email.
+- Photos are re-encoded in the browser before upload, which removes location (GPS), camera and date metadata; all uploads get random file names. Videos are uploaded as-is (contributors are warned).
+- See `/privacy` and `/guidelines` on the site.
+
+## License
+
+MIT
