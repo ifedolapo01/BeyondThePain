@@ -82,7 +82,7 @@ export default function LibraryResourcePage({ params }: { params: Promise<{ id: 
           <NatureBadge nature={item.nature} />
           <Link
             href={`/resources?category=${item.category}`}
-            className="text-xs font-semibold text-secondary bg-secondary/5 px-2.5 py-1 rounded-full hover:underline"
+            className="text-xs font-semibold text-secondary-hover bg-secondary/5 px-2.5 py-1 rounded-full hover:underline"
           >
             {categoryLabel(item.category)}
           </Link>

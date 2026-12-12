@@ -554,25 +554,35 @@ export default function AdminDashboard() {
   const chip = 'inline-flex items-center text-xs font-medium px-2 py-0.5 rounded-full border';
 
   return (
-    <div className="max-w-7xl mx-auto px-4 pt-6">
+    <div className="max-w-7xl mx-auto px-4 pt-10">
       {/* Header */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 mb-8 border-b border-gray-200">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Moderation desk</h1>
-          <p className="text-sm text-gray-600">Keeping Beyond the Pain safe and welcoming.</p>
+      <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-12">
+        <div className="flex-1">
+          <h1 className="text-3xl font-black text-gray-900 leading-none">Moderation <span className="text-accent">Desk</span></h1>
+          <p className="text-gray-500 mt-2">Managing community health and safety</p>
         </div>
-        <div className="flex items-center gap-3 text-sm">
-          <div className="text-right">
-            <p className="font-medium text-gray-900">{user.email}</p>
-            <p className={timeRemaining < 60000 ? 'text-red-700 font-semibold' : 'text-gray-600'}>
-              <span aria-live={timeRemaining < 60000 ? 'polite' : 'off'}>Signs out in {formatTime(timeRemaining)} if idle</span>
-            </p>
+
+        <div className="flex items-center gap-4 bg-white p-2 rounded-2xl border border-gray-100 shadow-sm transition-all hover:shadow-md h-fit">
+          <div className="hidden sm:block text-right px-2">
+            <p className="text-xs font-bold text-gray-900">{user.email}</p>
+            <p className="text-[10px] text-gray-600 uppercase tracking-widest font-black">Admin Access</p>
           </div>
+
+          <div
+            className={`px-4 py-2.5 rounded-xl text-[10px] font-black transition-all border ${
+              timeRemaining < 60000
+                ? 'bg-red-50 text-red-700 border-red-100 animate-pulse'
+                : 'bg-gray-50 text-gray-600 border-transparent'
+            }`}
+          >
+            <span aria-live={timeRemaining < 60000 ? 'polite' : 'off'}>SESSION EXPIRES: {formatTime(timeRemaining)}</span>
+          </div>
+
           <button
             onClick={handleLogout}
-            className="px-4 py-2 rounded-lg border border-gray-200 bg-white text-gray-800 font-medium hover:border-gray-400"
+            className="px-5 py-2.5 bg-gray-50 hover:bg-red-50 hover:text-red-600 rounded-xl text-sm font-bold transition-all"
           >
-            Sign out
+            Sign Out
           </button>
         </div>
       </header>
