@@ -34,6 +34,7 @@ function linkFor(path: string): string | null {
   if (parts[0] === "stories" && parts[1]) return `/stories/${parts[1]}${parts[2] === "comments" ? "#comments" : ""}`;
   if (parts[0] === "library" && parts[1]) return `/resources/${parts[1]}`;
   if (parts[0] === "resources" && parts[1]) return `/resources?view=tips#${parts[1]}`;
+  if (parts[0] === "encouragement" && parts[1]) return `/encouragement#note-${parts[1]}`;
   return null;
 }
 
@@ -42,6 +43,7 @@ function describeTarget(path: string): string {
   if (parts[0] === "stories") return parts[2] === "comments" ? "Comment" : "Story";
   if (parts[0] === "resources") return "Community tip";
   if (parts[0] === "library") return "Library entry";
+  if (parts[0] === "encouragement") return "Encouragement note";
   if (parts[0] === "resourceSuggestions") return "Resource suggestion";
   return parts[0] || "Item";
 }

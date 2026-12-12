@@ -93,3 +93,29 @@ export async function listPublishedStoryIds(max = 1000): Promise<{ id: string; c
       return { id: r.document!.name.split("/").pop()!, createdAt: fields.createdAt instanceof Date ? fields.createdAt : null };
     });
 }
+
+/**
+ * Published notes for the encouragement wall, newest first. Never cached, so an
+ * approval or removal shows on the next view. Sorted here rather than in the
+ * query, so no composite index is needed; fine while the wall is a few hundred notes.
+ */
+export async function listPublishedEncouragement(max = 500): Promise<{ id: string; fields: Record<string, unknown> }[]> {
+  const res = await request(`${ROOT}:runQuery`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "encouragement" }],
+        where: { fieldFilter: { field: { fieldPath: "status" }, op: "EQUAL", value: { stringValue: "published" } } },
+        select: { fields: ["message", "authorName", "contributorType", "createdAt"].map((fieldPath) => ({ fieldPath })) },
+        limit: max,
+      },
+    }),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new FirestoreUnavailableError(`Firestore answered ${res.status}`);
+  const rows = (await res.json()) as { document?: { name: string; fields?: Record<string, RestValue> } }[];
+  return rows
+    .filter((r) => r.document)
+    .map((r) => ({ id: r.document!.name.split("/").pop()!, fields: decodeFields(r.document!.fields ?? {}) }));
+}

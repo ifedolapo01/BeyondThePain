@@ -16,7 +16,7 @@ export default function Navbar() {
   // Close menu when resizing to desktop
   useEffect(() => {
     const handleResize = () => {
-      if (window.innerWidth >= 768) {
+      if (window.innerWidth >= 1024) {
         setIsOpen(false);
       }
     };
@@ -67,6 +67,7 @@ export default function Navbar() {
 
   const navLinks = [
     { href: '/stories', label: 'Stories', color: 'hover:text-accent' },
+    { href: '/encouragement', label: 'Encouragement', color: 'hover:text-accent' },
     { href: '/resources', label: 'Resources', color: 'hover:text-secondary' },
     { href: '/about', label: 'About', color: 'hover:text-accent' },
     { href: '/saved', label: 'Saved', color: 'hover:text-secondary' },
@@ -96,7 +97,7 @@ export default function Navbar() {
         </Link>
 
         {/* Desktop Navigation */}
-        <nav aria-label="Main" className="hidden md:flex items-center gap-8 text-sm font-medium">
+        <nav aria-label="Main" className="hidden lg:flex items-center gap-8 text-sm font-medium">
           {navLinks.map((link) => (
             <Link 
               key={link.href}
@@ -118,7 +119,7 @@ export default function Navbar() {
         {/* Mobile Menu Button */}
         <button
           ref={menuButtonRef}
-          className="md:hidden z-50 p-3 -mr-3 text-gray-700"
+          className="lg:hidden z-50 p-3 -mr-3 text-gray-700"
           onClick={() => setIsOpen(!isOpen)}
           aria-label={isOpen ? 'Close menu' : 'Open menu'}
           aria-expanded={isOpen}
@@ -155,7 +156,7 @@ export default function Navbar() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-40 bg-[var(--color-background)] md:hidden pt-24 px-6 flex flex-col gap-8 h-screen w-full overflow-hidden"
+            className="fixed inset-0 z-40 bg-[var(--color-background)] lg:hidden pt-24 px-6 flex flex-col gap-8 h-screen w-full overflow-hidden"
             style={{ backgroundColor: 'var(--color-background)' }} // Fallback
           >
             <nav aria-label="Mobile" className="flex flex-col gap-6">
