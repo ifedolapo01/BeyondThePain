@@ -31,17 +31,29 @@ export interface StorySummary {
 }
 
 export function toStorySummary(snap: QueryDocumentSnapshot<DocumentData>): StorySummary {
-  const d = snap.data();
+  return storySummaryFrom(snap.id, snap.data());
+}
+
+/** Firestore Timestamp (browser SDK) or Date (server REST reads) to milliseconds. */
+function millisOf(v: unknown): number | null {
+  if (v instanceof Date) return v.getTime();
+  const t = v as { toMillis?: () => number } | null;
+  return typeof t?.toMillis === "function" ? t.toMillis() : null;
+}
+
+/** Builds a story summary from raw fields, whether read in the browser or on the server. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function storySummaryFrom(id: string, d: Record<string, any>): StorySummary {
   const story = typeof d.story === "string" ? d.story : "";
   return {
-    id: snap.id,
+    id,
     title: d.title ?? "Untitled",
     excerpt: d.summary || d.snippet || "",
     contributorType: contributorTypeOf(d),
     topic: d.topic ?? null,
     authorName: d.authorName || "Anonymous",
     authorAge: d.authorAge && d.authorAge !== "Prefer not to say" ? d.authorAge : null,
-    createdAtMs: d.createdAt?.toMillis ? d.createdAt.toMillis() : null,
+    createdAtMs: millisOf(d.createdAt),
     readingMinutes: readingMinutes(story),
     reactionTotal: (d.reactionTotal || 0) + (d.empathyCount || 0) + (d.strengthCount || 0),
     featured: d.featured === true,

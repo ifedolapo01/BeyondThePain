@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { collection, getCountFromServer, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
-export type AdminSection = "stories" | "resources" | "encouragement" | "reports" | "library" | "topics" | "prompts" | "log" | "insights";
+export type AdminSection = "stories" | "resources" | "encouragement" | "reports" | "library" | "collections" | "topics" | "prompts" | "log" | "insights";
 
 export const SECTION_INFO: Record<AdminSection, { label: string; title: string; description: string }> = {
   stories: { label: "Stories", title: "Stories", description: "Review new stories, and manage published stories and their comments." },
@@ -19,6 +19,11 @@ export const SECTION_INFO: Record<AdminSection, { label: string; title: string; 
     label: "Library",
     title: "Resource library",
     description: "Curated resources with a named source, and community suggestions waiting for a decision.",
+  },
+  collections: {
+    label: "Collections",
+    title: "Story collections",
+    description: "Curated groups of published stories around shared experiences. Readers see published collections with at least one story.",
   },
   topics: {
     label: "Topics",
@@ -36,7 +41,7 @@ export const SECTION_INFO: Record<AdminSection, { label: string; title: string; 
 
 const GROUPS: { label: string; items: AdminSection[] }[] = [
   { label: "Review", items: ["stories", "resources", "encouragement", "reports"] },
-  { label: "Content", items: ["library", "topics", "prompts"] },
+  { label: "Content", items: ["library", "collections", "topics", "prompts"] },
   { label: "Records", items: ["log", "insights"] },
 ];
 
@@ -124,7 +129,7 @@ export default function AdminNav({
         </div>
       </nav>
 
-      <nav aria-label="Admin sections" className="lg:hidden -mx-4 px-4 mb-6 overflow-x-auto">
+      <nav aria-label="Admin sections" className="lg:hidden -mx-4 px-4 mb-6 overflow-x-auto relative">
         <ul className="flex gap-2 w-max">
           {GROUPS.flatMap((g) => g.items).map((s) => (
             <li key={s}>

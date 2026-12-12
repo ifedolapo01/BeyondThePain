@@ -6,6 +6,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import StoryCard from "@/components/StoryCard";
 import { fetchPublishedStories, fetchTopics, type StorySummary } from "@/lib/stories";
 import { CONTRIBUTOR_TYPES, contributorLabel, type Topic } from "@/lib/taxonomy";
+import { fetchPublishedCollections } from "@/lib/collections-client";
+import type { StoryCollection } from "@/lib/collections";
 
 const PAGE_SIZE = 12;
 type Sort = "newest" | "appreciated";
@@ -27,17 +29,24 @@ function StoriesBrowser() {
 
   const [stories, setStories] = useState<StorySummary[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
+  const [collections, setCollections] = useState<StoryCollection[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [visible, setVisible] = useState(PAGE_SIZE);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchPublishedStories(), fetchTopics({ activeOnly: true }).catch(() => [] as Topic[])])
-      .then(([s, t]) => {
+    Promise.all([
+      fetchPublishedStories(),
+      fetchTopics({ activeOnly: true }).catch(() => [] as Topic[]),
+      // Optional: the page works without collections if they can't be loaded.
+      fetchPublishedCollections().catch(() => [] as StoryCollection[]),
+    ])
+      .then(([s, t, c]) => {
         if (cancelled) return;
         setStories(s);
         setTopics(t);
+        setCollections(c);
       })
       .catch((error) => {
         console.error("Error fetching stories:", error);
@@ -48,6 +57,12 @@ function StoriesBrowser() {
       cancelled = true;
     };
   }, []);
+
+  // Only collections with at least one story a visitor can actually open.
+  const visibleCollections = useMemo(() => {
+    const ids = new Set(stories.map((s) => s.id));
+    return collections.filter((c) => c.storyIds.some((id) => ids.has(id)));
+  }, [collections, stories]);
 
   const topicNames = useMemo(() => new Map(topics.map((t) => [t.id, t.name])), [topics]);
 
@@ -95,6 +110,31 @@ function StoriesBrowser() {
 
   return (
     <>
+      {visibleCollections.length > 0 && (
+        <nav aria-labelledby="collections-strip" className="mb-6">
+          <div className="flex items-baseline justify-between gap-4 mb-2">
+            <h2 id="collections-strip" className="text-sm font-semibold text-gray-900">
+              Explore collections
+            </h2>
+            <Link href="/collections" className="text-sm font-semibold text-accent hover:underline">
+              See all
+            </Link>
+          </div>
+          <ul className="flex flex-wrap gap-2">
+            {visibleCollections.map((c) => (
+              <li key={c.slug}>
+                <Link
+                  href={`/collections/${c.slug}`}
+                  className="inline-block px-3.5 py-2 rounded-full border border-secondary/30 bg-white text-sm font-semibold text-secondary-hover hover:border-secondary hover:bg-secondary/5"
+                >
+                  {c.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+
       <div role="search" className="bg-white border border-gray-100 rounded-2xl shadow-sm p-4 sm:p-5 mb-8 space-y-4">
         <div className="relative">
           <label htmlFor="story-search" className="sr-only">
