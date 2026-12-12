@@ -13,9 +13,12 @@
  *
  * The service account is used ONLY for App Check. Firestore reads still go
  * through the security rules as an anonymous visitor.
+ *
+ * firebase-admin is loaded only when App Check is configured, so a problem with
+ * it (or with the key) can never take down pages on a site that doesn't use it.
  */
-import { cert, getApps, initializeApp, type App } from "firebase-admin/app";
-import { getAppCheck } from "firebase-admin/app-check";
+import type { App } from "firebase-admin/app";
+import type { AppCheck } from "firebase-admin/app-check";
 import { firebaseConfig, useEmulators } from "./firebase-config";
 
 const ADMIN_APP_NAME = "btp-app-check";
@@ -45,10 +48,14 @@ export function serverAppCheckConfigured(): boolean {
 }
 
 let adminApp: App | null = null;
-function getAdminApp(): App {
-  if (adminApp) return adminApp;
+async function getAdminAppCheck(): Promise<AppCheck> {
+  const [{ cert, getApps, initializeApp }, { getAppCheck }] = await Promise.all([
+    import("firebase-admin/app"),
+    import("firebase-admin/app-check"),
+  ]);
+  if (adminApp) return getAppCheck(adminApp);
   const existing = getApps().find((a) => a.name === ADMIN_APP_NAME);
-  if (existing) return (adminApp = existing);
+  if (existing) return getAppCheck((adminApp = existing));
   const sa = readServiceAccount();
   if (!sa) throw new Error("App Check isn't configured on the server (FIREBASE_SERVICE_ACCOUNT).");
   adminApp = initializeApp(
@@ -58,7 +65,7 @@ function getAdminApp(): App {
     },
     ADMIN_APP_NAME
   );
-  return adminApp;
+  return getAppCheck(adminApp);
 }
 
 let cached: { token: string; expiresAt: number } | null = null;
@@ -71,8 +78,8 @@ let pending: Promise<string> | null = null;
 export async function serverAppCheckToken(): Promise<string | null> {
   if (!serverAppCheckConfigured()) return null;
   if (cached && cached.expiresAt - RENEW_MARGIN_MS > Date.now()) return cached.token;
-  pending ??= getAppCheck(getAdminApp())
-    .createToken(firebaseConfig.appId, { ttlMillis: TOKEN_TTL_MS })
+  pending ??= getAdminAppCheck()
+    .then((appCheck) => appCheck.createToken(firebaseConfig.appId, { ttlMillis: TOKEN_TTL_MS }))
     .then(({ token, ttlMillis }) => {
       cached = { token, expiresAt: Date.now() + ttlMillis };
       return token;
@@ -96,7 +103,7 @@ export async function verifyBrowserAppCheckToken(token: string | null): Promise<
   if (!serverAppCheckConfigured()) return "skipped";
   if (!token) return "missing";
   try {
-    await getAppCheck(getAdminApp()).verifyToken(token);
+    await (await getAdminAppCheck()).verifyToken(token);
     return "valid";
   } catch {
     return "invalid";
