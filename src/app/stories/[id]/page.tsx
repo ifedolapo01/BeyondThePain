@@ -12,6 +12,7 @@ import StoryCard from "@/components/StoryCard";
 import { contributorLabel, contributorTypeOf, readingMinutes, type ContributorTypeId } from "@/lib/taxonomy";
 import { fetchRelatedStories, formatDate, type StorySummary } from "@/lib/stories";
 import ReactionBar from "@/components/ReactionBar";
+import ReportButton from "@/components/ReportButton";
 import BookmarkButton from "@/components/BookmarkButton";
 import { legacyReactionTotal, readReactionCounts, type ReactionCounts } from "@/lib/engagement";
 
@@ -239,6 +240,9 @@ export default function StoryPage({ params }: { params: Promise<{ id: string }> 
         </div>
 
         <MedicalDisclaimer variant="compact" className="mb-4" />
+        <div className="mb-4">
+          <ReportButton targetPath={`stories/${id}`} what="story" />
+        </div>
 
         <ReactionBar storyId={id} initialCounts={storyData.reactionCounts} legacyTotal={storyData.legacyReactions} />
 
