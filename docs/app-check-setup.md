@@ -100,7 +100,7 @@ Leave **Authentication** unenforced. Firestore is the part that needs protecting
 | What you see | Likely cause | Fix |
 | --- | --- | --- |
 | No "Protection against automated abuse" section on the Privacy page | The site key variable is missing or misspelt, or you didn't redeploy | Check the variable name in step 4, then redeploy |
-| Story pages say **"We couldn't load this story"** | The server key is missing, incomplete or was deleted in Firebase | Paste the **whole** JSON file again (step 4). If you deleted that key in Firebase, generate a new one (step 3). Vercel → **Logs** shows the exact error |
+| Vercel → **Logs** says **"App Check token unavailable; reading Firestore without one"** | The server key is incomplete, malformed or was deleted in Firebase. Pages keep working until you enforce App Check on Firestore, then story pages and the wall stop loading | Paste the **whole** JSON file again (step 4). If you deleted that key in Firebase, generate a new one (step 3). Fix this before enforcing |
 | After enforcing, stories, comments or reactions stop loading for everyone | The reCAPTCHA key's domain list doesn't include the address people use | Add that domain to the key (step 1), or click **Unenforce** while you fix it |
 | Preview links from Vercel (not the main site) stop loading data after enforcing | Expected: preview addresses aren't on the reCAPTCHA key | Nothing to fix; the main site is unaffected |
 | Lots of **unverified** requests in step 5 | Could be bots, which App Check will block once enforced, or a domain missing from the key | Check the key's domains (step 1) before enforcing |
