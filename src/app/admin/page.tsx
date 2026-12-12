@@ -26,8 +26,11 @@ import { fetchTopics } from '@/lib/stories';
 import TopicManager from '@/components/admin/TopicManager';
 import StoryClassifier from '@/components/admin/StoryClassifier';
 import PromptManager from '@/components/admin/PromptManager';
+import LibraryManager from '@/components/admin/LibraryManager';
 
-type Tab = 'stories' | 'resources' | 'comments' | 'topics' | 'prompts';
+type Tab = 'stories' | 'resources' | 'comments' | 'topics' | 'prompts' | 'library';
+/** Tabs that manage their own data instead of the moderation queue. */
+const MANAGER_TABS: Tab[] = ['topics', 'prompts', 'library'];
 type ViewMode = 'pending' | 'active' | 'archived';
 type ModerationAction = 'approve' | 'reject' | 'archive';
 type AdminState = 'checking' | 'admin' | 'not-admin';
@@ -125,7 +128,7 @@ export default function AdminDashboard() {
 
   // Declared before effects to satisfy react-hooks/immutability
   const fetchData = useCallback(async () => {
-    if (activeTab === 'topics' || activeTab === 'prompts') return;
+    if (MANAGER_TABS.includes(activeTab)) return;
     setIsFetching(true);
     setFetchError(null);
     try {
@@ -246,7 +249,7 @@ export default function AdminDashboard() {
 
   // Topic labels for the story list and the perspective/topic editor.
   useEffect(() => {
-    if (adminState !== 'admin' || activeTab === 'topics' || activeTab === 'prompts') return;
+    if (adminState !== 'admin' || MANAGER_TABS.includes(activeTab)) return;
     fetchTopics({ activeOnly: false }).then(setTopics).catch(e => console.error('Topics failed to load:', e));
   }, [adminState, activeTab]);
 
@@ -561,7 +564,7 @@ export default function AdminDashboard() {
       <div className="flex flex-col gap-4 mb-8">
         <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
           {/* Tabs */}
-          <div className="flex gap-1 bg-gray-100 p-1.5 rounded-2xl w-fit">
+          <div className="flex flex-wrap gap-1 bg-gray-100 p-1.5 rounded-2xl w-fit max-w-full">
           {(['stories', 'resources', 'comments'] as Tab[])
             .filter(tab => tab !== 'comments' || viewMode === 'archived')
             .map((tab) => (
@@ -574,7 +577,7 @@ export default function AdminDashboard() {
                   : 'text-gray-500 hover:text-gray-700'
               }`}
             >
-              {tab.charAt(0).toUpperCase() + tab.slice(1)}
+              {tab === 'resources' ? 'Tips' : tab.charAt(0).toUpperCase() + tab.slice(1)}
             </button>
           ))}
           <button
@@ -593,10 +596,18 @@ export default function AdminDashboard() {
           >
             Prompts
           </button>
+          <button
+            onClick={() => { setActiveTab('library'); setExpandedItemId(null); }}
+            className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all ${
+              activeTab === 'library' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-800'
+            }`}
+          >
+            Library
+          </button>
           </div>
 
           {/* View Mode Toggle */}
-          {activeTab !== 'topics' && activeTab !== 'prompts' && (
+          {!MANAGER_TABS.includes(activeTab) && (
           <div className="flex bg-white items-center p-1 rounded-2xl border border-gray-100 shadow-sm w-fit">
           <button
             onClick={() => { if (activeTab === 'comments') setActiveTab('stories'); setViewMode('pending'); setExpandedItemId(null); }}
@@ -662,7 +673,9 @@ export default function AdminDashboard() {
         )}
       </div>
 
-      {activeTab === 'prompts' ? (
+      {activeTab === 'library' ? (
+        <LibraryManager />
+      ) : activeTab === 'prompts' ? (
         <PromptManager />
       ) : activeTab === 'topics' ? (
         <TopicManager />
