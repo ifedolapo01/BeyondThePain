@@ -1,6 +1,7 @@
 import { MetadataRoute } from 'next';
 import { listPublishedStoryIds } from '@/lib/firestore-rest';
 import { getPublishedCollections } from '@/lib/collections-server';
+import { getPublishedInitiatives } from '@/lib/initiatives-server';
 
 // Rebuilt at most once an hour, so new stories appear without a redeploy.
 export const revalidate = 3600;
@@ -36,6 +37,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.error('Sitemap: could not list collections', e);
   }
 
+  let initiatives: MetadataRoute.Sitemap = [];
+  try {
+    initiatives = (await getPublishedInitiatives()).map((i) => ({
+      url: `${baseUrl}/awareness/${i.id}`,
+      changeFrequency: 'monthly' as const,
+      priority: 0.5,
+    }));
+  } catch (e) {
+    console.error('Sitemap: could not list initiatives', e);
+  }
+
   return [
     {
       url: baseUrl,
@@ -51,6 +63,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
     {
       url: `${baseUrl}/collections`,
+      lastModified: new Date(),
+      changeFrequency: 'weekly',
+      priority: 0.7,
+    },
+    {
+      url: `${baseUrl}/awareness`,
       lastModified: new Date(),
       changeFrequency: 'weekly',
       priority: 0.7,
@@ -92,6 +110,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.3,
     },
     ...collections,
+    ...initiatives,
     ...stories,
   ];
 }

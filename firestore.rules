@@ -575,5 +575,48 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if isAdmin();
     }
+
+    // ---------- awareness initiatives ----------
+    // Campaigns, events, awareness days, educational initiatives and partnerships.
+    // Written only by admins; the public reads published ones.
+
+    match /initiatives/{initiativeId} {
+      function optionalDate(d, key) {
+        return d.get(key, null) == null
+          || (d[key] is string && d[key].matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+      }
+
+      function validInitiative(d) {
+        return d.keys().hasOnly(['kind', 'title', 'summary', 'details', 'startDate', 'endDate', 'timeNote',
+                                 'location', 'organiser', 'link', 'status', 'featured', 'createdAt', 'updatedAt'])
+          && d.keys().hasAll(['kind', 'title', 'summary', 'status', 'featured', 'createdAt', 'updatedAt'])
+          && d.kind in ['campaign', 'event', 'awareness-day', 'education', 'partnership']
+          && isText(d.title, 1, 120)
+          && isText(d.summary, 1, 300)
+          && optionalText(d, 'details', 3000)
+          && optionalText(d, 'timeNote', 80)
+          && optionalText(d, 'location', 200)
+          && optionalText(d, 'organiser', 120)
+          && (d.get('link', null) == null || d.link == ''
+              || (d.link is string && d.link.size() <= 500 && d.link.matches('^https://[^\\s]+$')))
+          && optionalDate(d, 'startDate')
+          && optionalDate(d, 'endDate')
+          // An end date needs a start date, and can't come before it.
+          && (d.get('endDate', null) == null || (d.get('startDate', null) != null && d.endDate >= d.startDate))
+          && d.status in ['draft', 'published']
+          && d.featured is bool
+          && d.updatedAt == request.time;
+      }
+
+      allow get: if resource.data.status == 'published' || isAdmin();
+      allow list: if resource.data.status == 'published' || isAdmin();
+      allow create: if isAdmin()
+        && validInitiative(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        && validInitiative(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
   }
 }

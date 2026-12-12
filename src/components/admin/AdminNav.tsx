@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { collection, getCountFromServer, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
-export type AdminSection = "stories" | "resources" | "encouragement" | "reports" | "library" | "collections" | "topics" | "prompts" | "log" | "insights";
+export type AdminSection = "stories" | "resources" | "encouragement" | "reports" | "library" | "collections" | "awareness" | "topics" | "prompts" | "log" | "insights";
 
 export const SECTION_INFO: Record<AdminSection, { label: string; title: string; description: string }> = {
   stories: { label: "Stories", title: "Stories", description: "Review new stories, and manage published stories and their comments." },
@@ -25,6 +25,11 @@ export const SECTION_INFO: Record<AdminSection, { label: string; title: string; 
     title: "Story collections",
     description: "Curated groups of published stories around shared experiences. Readers see published collections with at least one story.",
   },
+  awareness: {
+    label: "Awareness",
+    title: "Awareness and events",
+    description: "Campaigns, community events, awareness days, educational initiatives and partnerships shown on the Awareness page.",
+  },
   topics: {
     label: "Topics",
     title: "Story topics",
@@ -41,7 +46,7 @@ export const SECTION_INFO: Record<AdminSection, { label: string; title: string; 
 
 const GROUPS: { label: string; items: AdminSection[] }[] = [
   { label: "Review", items: ["stories", "resources", "encouragement", "reports"] },
-  { label: "Content", items: ["library", "collections", "topics", "prompts"] },
+  { label: "Content", items: ["library", "collections", "awareness", "topics", "prompts"] },
   { label: "Records", items: ["log", "insights"] },
 ];
 
