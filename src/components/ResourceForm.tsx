@@ -108,7 +108,7 @@ export default function ResourceForm() {
       <div className="p-4 bg-amber-50/50 border border-amber-200/60 rounded-xl flex items-start gap-3 text-left">
         <span className="text-amber-600 text-lg leading-none mt-0.5">⚠️</span>
         <div className="space-y-1">
-          <h4 className="text-sm font-bold text-amber-950">Community Safety Note</h4>
+          <h2 className="text-sm font-bold text-amber-950">Community Safety Note</h2>
           <p className="text-xs text-amber-800 leading-relaxed">
             Please be mindful and careful of what you share. To keep this a supportive and healing space, do not post any demeaning, insulting, or disrespectful messages.
           </p>

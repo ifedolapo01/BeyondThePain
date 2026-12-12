@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { collection, getDocs, limit, orderBy, query } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
@@ -48,6 +48,7 @@ function describeTarget(path: string): string {
 
 /** The append-only record of moderation decisions, newest first. */
 export default function ModerationLogView() {
+  const fid = useId();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [count, setCount] = useState(PAGE);
   const [action, setAction] = useState("");
@@ -91,9 +92,11 @@ export default function ModerationLogView() {
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+        <div>
+          <label htmlFor={`${fid}-1`} className="flex items-center gap-2 text-sm font-medium text-gray-700">
           Action
-          <select value={action} onChange={(e) => setAction(e.target.value)} className="block mt-1 p-2 border border-gray-200 rounded-xl text-sm bg-white">
+          </label>
+          <select id={`${fid}-1`} value={action} onChange={(e) => setAction(e.target.value)} className="block mt-1 p-2 border border-gray-200 rounded-xl text-sm bg-white">
             <option value="">All actions</option>
             {Object.entries(ACTION_LABEL).map(([id, label]) => (
               <option key={id} value={id}>
@@ -101,7 +104,7 @@ export default function ModerationLogView() {
               </option>
             ))}
           </select>
-        </label>
+        </div>
       </div>
 
       {error ? (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { collection, deleteField, doc, serverTimestamp, writeBatch, type DocumentReference } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { syncOwnerStatus } from "@/lib/submissions";
@@ -83,6 +83,7 @@ function validate(d: Draft): string | null {
 }
 
 export default function LibraryManager({ onChanged }: { onChanged?: () => void } = {}) {
+  const fid = useId();
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [suggestions, setSuggestions] = useState<ResourceSuggestion[]>([]);
   const [loading, setLoading] = useState(true);
@@ -286,37 +287,47 @@ export default function LibraryManager({ onChanged }: { onChanged?: () => void }
               <p className="mt-1">Check the source yourself and write the description in your own words.</p>
             </div>
           )}
-          <label className="block text-xs font-semibold text-gray-700">
+          <div>
+            <label htmlFor={`${fid}-1`} className="block text-xs font-semibold text-gray-700">
             Title
-            <input className={`${inputClass} mt-1`} maxLength={200} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
-          </label>
-          <label className="block text-xs font-semibold text-gray-700">
+            </label>
+            <input id={`${fid}-1`} className={`${inputClass} mt-1`} maxLength={200} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+          </div>
+          <div>
+            <label htmlFor={`${fid}-2`} className="block text-xs font-semibold text-gray-700">
             Description
-            <textarea
+            </label>
+            <textarea id={`${fid}-2`}
               className={`${inputClass} mt-1 h-28`}
               maxLength={2000}
               value={draft.description}
               onChange={(e) => setDraft({ ...draft, description: e.target.value })}
             />
-          </label>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <label className="block text-xs font-semibold text-gray-700">
+            <div>
+              <label htmlFor={`${fid}-3`} className="block text-xs font-semibold text-gray-700">
               Source or organisation
-              <input className={`${inputClass} mt-1`} maxLength={150} value={draft.source} onChange={(e) => setDraft({ ...draft, source: e.target.value })} />
-            </label>
-            <label className="block text-xs font-semibold text-gray-700">
+              </label>
+              <input id={`${fid}-3`} className={`${inputClass} mt-1`} maxLength={150} value={draft.source} onChange={(e) => setDraft({ ...draft, source: e.target.value })} />
+            </div>
+            <div>
+              <label htmlFor={`${fid}-4`} className="block text-xs font-semibold text-gray-700">
               Link (https://…)
-              <input
+              </label>
+              <input id={`${fid}-4`}
                 className={`${inputClass} mt-1`}
                 type="url"
                 maxLength={2000}
                 value={draft.url}
                 onChange={(e) => setDraft({ ...draft, url: e.target.value })}
               />
-            </label>
-            <label className="block text-xs font-semibold text-gray-700">
+            </div>
+            <div>
+              <label htmlFor={`${fid}-5`} className="block text-xs font-semibold text-gray-700">
               Category
-              <select className={`${inputClass} mt-1`} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
+              </label>
+              <select id={`${fid}-5`} className={`${inputClass} mt-1`} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
                 <option value="">Choose…</option>
                 {LIBRARY_CATEGORIES.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -324,10 +335,12 @@ export default function LibraryManager({ onChanged }: { onChanged?: () => void }
                   </option>
                 ))}
               </select>
-            </label>
-            <label className="block text-xs font-semibold text-gray-700">
+            </div>
+            <div>
+              <label htmlFor={`${fid}-6`} className="block text-xs font-semibold text-gray-700">
               Type
-              <select className={`${inputClass} mt-1`} value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value })}>
+              </label>
+              <select id={`${fid}-6`} className={`${inputClass} mt-1`} value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value })}>
                 <option value="">Choose…</option>
                 {LIBRARY_TYPES.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -335,20 +348,24 @@ export default function LibraryManager({ onChanged }: { onChanged?: () => void }
                   </option>
                 ))}
               </select>
-            </label>
-            <label className="block text-xs font-semibold text-gray-700">
+            </div>
+            <div>
+              <label htmlFor={`${fid}-7`} className="block text-xs font-semibold text-gray-700">
               Published <span className="font-normal">(optional)</span>
-              <input className={`${inputClass} mt-1`} type="date" value={draft.publishedOn} onChange={(e) => setDraft({ ...draft, publishedOn: e.target.value })} />
-            </label>
-            <label className="block text-xs font-semibold text-gray-700">
+              </label>
+              <input id={`${fid}-7`} className={`${inputClass} mt-1`} type="date" value={draft.publishedOn} onChange={(e) => setDraft({ ...draft, publishedOn: e.target.value })} />
+            </div>
+            <div>
+              <label htmlFor={`${fid}-8`} className="block text-xs font-semibold text-gray-700">
               Last reviewed {draft.nature === "clinical" ? <span className="font-normal">(required)</span> : <span className="font-normal">(optional)</span>}
-              <input
+              </label>
+              <input id={`${fid}-8`}
                 className={`${inputClass} mt-1`}
                 type="date"
                 value={draft.lastReviewedOn}
                 onChange={(e) => setDraft({ ...draft, lastReviewedOn: e.target.value })}
               />
-            </label>
+            </div>
           </div>
 
           <fieldset>

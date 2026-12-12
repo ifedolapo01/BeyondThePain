@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { doc, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { fetchTopics } from "@/lib/stories";
@@ -24,6 +24,7 @@ function slugify(name: string) {
  * keeping it on stories that already use it.
  */
 export default function TopicManager() {
+  const fid = useId();
   const [topics, setTopics] = useState<Topic[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -146,22 +147,26 @@ export default function TopicManager() {
       {topics.length > 0 && (
         <ol className="space-y-3">
           {topics.map((t, i) => (
-            <li key={t.id} className={`bg-white rounded-xl border p-4 ${t.active ? "border-gray-100" : "border-dashed border-gray-300 opacity-75"}`}>
+            <li key={t.id} className={`bg-white rounded-xl border p-4 ${t.active ? "border-gray-100" : "border-dashed border-gray-300 bg-gray-50"}`}>
               {editingId === t.id ? (
                 <div className="space-y-3">
-                  <label className="block text-xs font-semibold text-gray-700">
+                  <div>
+                    <label htmlFor={`${fid}-1`} className="block text-xs font-semibold text-gray-700">
                     Name
-                    <input className={`${inputClass} mt-1`} maxLength={80} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-                  </label>
-                  <label className="block text-xs font-semibold text-gray-700">
+                    </label>
+                    <input id={`${fid}-1`} className={`${inputClass} mt-1`} maxLength={80} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+                  </div>
+                  <div>
+                    <label htmlFor={`${fid}-2`} className="block text-xs font-semibold text-gray-700">
                     Description
-                    <input
+                    </label>
+                    <input id={`${fid}-2`}
                       className={`${inputClass} mt-1`}
                       maxLength={300}
                       value={draft.description}
                       onChange={(e) => setDraft({ ...draft, description: e.target.value })}
                     />
-                  </label>
+                  </div>
                   <div className="flex gap-2">
                     <button onClick={() => saveEdit(t)} disabled={busy} className="px-4 py-2 rounded-xl bg-gray-900 text-white text-xs font-bold disabled:opacity-60">
                       Save
@@ -209,19 +214,23 @@ export default function TopicManager() {
 
       <form onSubmit={create} className="bg-white rounded-xl border border-gray-200 p-6 space-y-3">
         <h3 className="font-bold text-gray-900">Add a topic</h3>
-        <label className="block text-xs font-semibold text-gray-700">
+        <div>
+          <label htmlFor={`${fid}-3`} className="block text-xs font-semibold text-gray-700">
           Name
-          <input className={`${inputClass} mt-1`} maxLength={80} value={newTopic.name} onChange={(e) => setNewTopic({ ...newTopic, name: e.target.value })} />
-        </label>
-        <label className="block text-xs font-semibold text-gray-700">
+          </label>
+          <input id={`${fid}-3`} className={`${inputClass} mt-1`} maxLength={80} value={newTopic.name} onChange={(e) => setNewTopic({ ...newTopic, name: e.target.value })} />
+        </div>
+        <div>
+          <label htmlFor={`${fid}-4`} className="block text-xs font-semibold text-gray-700">
           Description <span className="font-normal">(optional)</span>
-          <input
+          </label>
+          <input id={`${fid}-4`}
             className={`${inputClass} mt-1`}
             maxLength={300}
             value={newTopic.description}
             onChange={(e) => setNewTopic({ ...newTopic, description: e.target.value })}
           />
-        </label>
+        </div>
         <button type="submit" disabled={busy || !newTopic.name.trim()} className="px-5 py-2.5 rounded-xl bg-gray-900 text-white text-sm font-bold disabled:opacity-50">
           Add topic
         </button>
