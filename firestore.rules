@@ -303,7 +303,7 @@ service cloud.firestore {
       allow create: if isAdmin()
         && request.resource.data.adminUid == request.auth.uid
         && request.resource.data.at == request.time
-        && request.resource.data.action in ['approve', 'reject', 'archive', 'backfill', 'feature', 'unfeature', 'edit', 'resolve', 'dismiss']
+        && request.resource.data.action in ['approve', 'reject', 'archive', 'backfill', 'feature', 'unfeature', 'edit', 'resolve', 'dismiss', 'create', 'delete']
         && isText(request.resource.data.targetPath, 1, 500)
         && optionalText(request.resource.data, 'reason', 2000);
       allow update, delete: if false;
@@ -544,6 +544,36 @@ service cloud.firestore {
           && validOwnerStatusUpdate(['pending', 'published', 'rejected', 'archived']);
         allow list, delete: if false;
       }
+    }
+  
+    // ---------- curated story collections (admin-managed) ----------
+    // A collection only lists story IDs. Which stories readers actually see is still
+    // decided by the stories' own rules: a story that isn't published never shows.
+
+    match /storyCollections/{collectionId} {
+      function validCollection(d) {
+        return d.keys().hasOnly(['title', 'description', 'storyIds', 'order', 'status', 'createdAt', 'updatedAt'])
+          && d.keys().hasAll(['title', 'description', 'storyIds', 'order', 'status', 'createdAt', 'updatedAt'])
+          && collectionId.size() <= 60
+          && collectionId.matches('^[a-z0-9]+(-[a-z0-9]+)*$')
+          && isText(d.title, 1, 100)
+          && isText(d.description, 0, 500)
+          && d.storyIds is list
+          && d.storyIds.size() <= 50
+          && d.order is int
+          && d.status in ['draft', 'published']
+          && d.updatedAt == request.time;
+      }
+
+      allow get: if resource.data.status == 'published' || isAdmin();
+      allow list: if resource.data.status == 'published' || isAdmin();
+      allow create: if isAdmin()
+        && validCollection(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        && validCollection(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
     }
   }
 }

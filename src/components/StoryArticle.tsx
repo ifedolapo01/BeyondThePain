@@ -20,13 +20,15 @@ interface Props {
   preview?: boolean;
   /** Shown above the story, e.g. why only admins can see it. */
   notice?: ReactNode;
+  /** Published collections this story belongs to. */
+  collections?: { slug: string; title: string }[];
 }
 
 /**
  * The full story. Rendered on the server for the public page (so the text arrives
  * with the HTML), and in the browser for the admin preview.
  */
-export default function StoryArticle({ story, preview = false, notice }: Props) {
+export default function StoryArticle({ story, preview = false, notice, collections = [] }: Props) {
   const { id } = story;
   const date = formatDate(story.createdAtMs);
   const paragraphs = story.story
@@ -128,6 +130,21 @@ export default function StoryArticle({ story, preview = false, notice }: Props) 
             </p>
           ))}
         </div>
+
+        {!preview && collections.length > 0 && (
+          <nav aria-label="Collections" className="mb-8 flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-gray-700">Part of:</span>
+            {collections.map((c) => (
+              <Link
+                key={c.slug}
+                href={`/collections/${c.slug}`}
+                className="px-3 py-1.5 rounded-full border border-secondary/30 bg-secondary/5 text-secondary-hover font-semibold hover:border-secondary"
+              >
+                {c.title}
+              </Link>
+            ))}
+          </nav>
+        )}
 
         <MedicalDisclaimer variant="compact" className="mb-4" />
 
