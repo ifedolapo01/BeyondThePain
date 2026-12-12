@@ -162,3 +162,32 @@ export async function listPublishedCollections(max = 100): Promise<{ id: string;
     .filter((r) => r.document)
     .map((r) => ({ id: r.document!.name.split("/").pop()!, fields: decodeFields(r.document!.fields ?? {}) }));
 }
+
+/**
+ * Published awareness initiatives. Cached for a minute to save reads; the
+ * detail page reads its initiative fresh.
+ */
+export async function listPublishedInitiatives(max = 300): Promise<{ id: string; fields: Record<string, unknown> }[]> {
+  const res = await request(`${ROOT}:runQuery`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "initiatives" }],
+        where: { fieldFilter: { field: { fieldPath: "status" }, op: "EQUAL", value: { stringValue: "published" } } },
+        select: {
+          fields: ["kind", "title", "summary", "startDate", "endDate", "timeNote", "location", "organiser", "link", "status", "featured"].map(
+            (fieldPath) => ({ fieldPath }),
+          ),
+        },
+        limit: max,
+      },
+    }),
+    next: { revalidate: 60 },
+  });
+  if (!res.ok) throw new FirestoreUnavailableError(`Firestore answered ${res.status}`);
+  const rows = (await res.json()) as { document?: { name: string; fields?: Record<string, RestValue> } }[];
+  return rows
+    .filter((r) => r.document)
+    .map((r) => ({ id: r.document!.name.split("/").pop()!, fields: decodeFields(r.document!.fields ?? {}) }));
+}

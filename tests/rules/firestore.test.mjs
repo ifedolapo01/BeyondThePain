@@ -138,6 +138,8 @@ beforeEach(async () => {
     await setDoc(doc(db, "library/lib1"), { ...validLibrary(), createdAt: new Date(), updatedAt: new Date() });
     await setDoc(doc(db, "library/lib2"), { ...validLibrary({ status: "archived" }), createdAt: new Date(), updatedAt: new Date() });
     await setDoc(doc(db, "resourceSuggestions/s1"), { ...validSuggestion(), createdAt: new Date() });
+    await setDoc(doc(db, "initiatives/pubEvent"), { kind: "event", title: "Community walk", summary: "A walk.", status: "published", featured: true, startDate: "2027-06-19", createdAt: new Date(), updatedAt: new Date() });
+    await setDoc(doc(db, "initiatives/draftCampaign"), { kind: "campaign", title: "Draft", summary: "Not ready.", status: "draft", featured: false, createdAt: new Date(), updatedAt: new Date() });
     await setDoc(doc(db, "storyCollections/growing-up"), { title: "Growing Up", description: "", storyIds: ["published", "pending"], order: 1, status: "published", createdAt: new Date(), updatedAt: new Date() });
     await setDoc(doc(db, "storyCollections/draft-one"), { title: "Draft", description: "", storyIds: [], order: 2, status: "draft", createdAt: new Date(), updatedAt: new Date() });
     await setDoc(doc(db, "encouragement/n1"), { message: "You are not alone in this.", status: "published", consentGiven: true, createdAt: new Date() });
@@ -756,5 +758,52 @@ describe("story collections", () => {
       await assertSucceeds(setDoc(doc(collection(admin(), "moderationLog")), { action, targetPath: "storyCollections/growing-up", reason: null, adminUid: "admin1", at: serverTimestamp() }));
     }
     await assertFails(setDoc(doc(collection(admin(), "moderationLog")), { action: "erase", targetPath: "storyCollections/growing-up", reason: null, adminUid: "admin1", at: serverTimestamp() }));
+  });
+});
+
+describe("awareness initiatives", () => {
+  const ini = (o = {}) => ({
+    kind: "awareness-day", title: "Awareness day", summary: "A day to raise awareness.", details: "", startDate: "2027-06-19", endDate: null,
+    timeNote: "", location: "Online", organiser: "", link: "https://example.org/info", status: "draft", featured: false,
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...o,
+  });
+
+  it("the public reads published initiatives only", async () => {
+    await assertSucceeds(getDoc(doc(anon(), "initiatives/pubEvent")));
+    await assertFails(getDoc(doc(anon(), "initiatives/draftCampaign")));
+    await assertSucceeds(getDocs(query(collection(anon(), "initiatives"), where("status", "==", "published"))));
+    await assertSucceeds(getDocs(query(collection(anon(), "initiatives"), where("status", "==", "published"), where("featured", "==", true))));
+    await assertFails(getDocs(collection(anon(), "initiatives")));
+    await assertSucceeds(getDocs(collection(admin(), "initiatives")));
+  });
+  it("only admins create, edit and delete initiatives", async () => {
+    await assertFails(setDoc(doc(anon(), "initiatives/new1"), ini()));
+    await assertFails(setDoc(doc(visitor(), "initiatives/new1"), ini()));
+    await assertFails(setDoc(doc(user(), "initiatives/new1"), ini()));
+    await assertSucceeds(setDoc(doc(admin(), "initiatives/new1"), ini()));
+    await assertSucceeds(updateDoc(doc(admin(), "initiatives/new1"), { status: "published", featured: true, updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(visitor(), "initiatives/pubEvent"), { title: "Hijacked", updatedAt: serverTimestamp() }));
+    await assertFails(deleteDoc(doc(user(), "initiatives/pubEvent")));
+    await assertSucceeds(deleteDoc(doc(admin(), "initiatives/new1")));
+  });
+  it("initiatives without dates (e.g. partnerships) are allowed", async () => {
+    await assertSucceeds(setDoc(doc(admin(), "initiatives/partner"), ini({ kind: "partnership", startDate: null, endDate: null, link: "" })));
+    const { startDate, endDate, details, timeNote, location, organiser, link, ...minimal } = ini({ kind: "education" });
+    void startDate; void endDate; void details; void timeNote; void location; void organiser; void link;
+    await assertSucceeds(setDoc(doc(admin(), "initiatives/minimal"), minimal));
+  });
+  it("initiatives are validated even for admins", async () => {
+    const db = admin();
+    const bad = [
+      { kind: "fundraiser" }, { title: "" }, { title: "x".repeat(121) }, { summary: "" }, { summary: "x".repeat(301) },
+      { details: "x".repeat(3001) }, { timeNote: "x".repeat(81) }, { location: "x".repeat(201) }, { organiser: "x".repeat(121) },
+      { link: "http://example.org" }, { link: "javascript:alert(1)" }, { link: "https://exa mple.org" }, { link: "https://" + "a".repeat(500) },
+      { startDate: "19/06/2027" }, { startDate: null, endDate: "2027-06-20" }, { endDate: "2027-06-18" },
+      { status: "live" }, { featured: "yes" }, { extra: 1 }, { createdAt: new Date(2020, 0, 1) }, { updatedAt: new Date(2020, 0, 1) },
+    ];
+    for (const o of bad) await assertFails(setDoc(doc(db, "initiatives/bad"), ini(o)));
+    await assertSucceeds(setDoc(doc(db, "initiatives/range"), ini({ startDate: "2027-09-01", endDate: "2027-09-30" })));
+    await assertFails(updateDoc(doc(db, "initiatives/pubEvent"), { createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db, "initiatives/pubEvent"), { title: "No timestamp" }));
   });
 });

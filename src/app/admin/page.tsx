@@ -24,6 +24,7 @@ import { contributorLabel, contributorTypeOf, type ContributorTypeId, type Topic
 import { fetchTopics } from '@/lib/stories';
 import TopicManager from '@/components/admin/TopicManager';
 import CollectionsManager from '@/components/admin/CollectionsManager';
+import InitiativesManager from '@/components/admin/InitiativesManager';
 import StoryClassifier from '@/components/admin/StoryClassifier';
 import PromptManager from '@/components/admin/PromptManager';
 import LibraryManager from '@/components/admin/LibraryManager';
@@ -35,9 +36,9 @@ import AdminInsights from '@/components/admin/AdminInsights';
 import AdminNav, { SECTION_INFO, Segmented, useAdminCounts, type AdminSection } from '@/components/admin/AdminNav';
 import ContentEditor from '@/components/admin/ContentEditor';
 
-type Tab = 'stories' | 'resources' | 'encouragement' | 'comments' | 'topics' | 'prompts' | 'library' | 'collections' | 'reports' | 'log' | 'insights';
+type Tab = 'stories' | 'resources' | 'encouragement' | 'comments' | 'topics' | 'prompts' | 'library' | 'collections' | 'awareness' | 'reports' | 'log' | 'insights';
 /** Tabs that manage their own data instead of the moderation queue. */
-const MANAGER_TABS: Tab[] = ['encouragement', 'reports', 'library', 'collections', 'topics', 'prompts', 'log', 'insights'];
+const MANAGER_TABS: Tab[] = ['encouragement', 'reports', 'library', 'collections', 'awareness', 'topics', 'prompts', 'log', 'insights'];
 type ViewMode = 'pending' | 'active' | 'archived';
 type ModerationAction = 'approve' | 'reject' | 'archive';
 type AdminState = 'checking' | 'admin' | 'not-admin';
@@ -645,6 +646,8 @@ export default function AdminDashboard() {
             <LibraryManager onChanged={() => setOverviewKey((k) => k + 1)} />
           ) : section === 'prompts' ? (
             <PromptManager />
+          ) : section === 'awareness' ? (
+            <InitiativesManager />
           ) : section === 'collections' ? (
             <CollectionsManager />
           ) : section === 'topics' ? (
