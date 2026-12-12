@@ -786,11 +786,12 @@ describe("awareness initiatives", () => {
     await assertFails(deleteDoc(doc(user(), "initiatives/pubEvent")));
     await assertSucceeds(deleteDoc(doc(admin(), "initiatives/new1")));
   });
-  it("initiatives without dates (e.g. partnerships) are allowed", async () => {
+  it("initiatives without dates (e.g. partnerships) are allowed, but every field must be present", async () => {
     await assertSucceeds(setDoc(doc(admin(), "initiatives/partner"), ini({ kind: "partnership", startDate: null, endDate: null, link: "" })));
-    const { startDate, endDate, details, timeNote, location, organiser, link, ...minimal } = ini({ kind: "education" });
-    void startDate; void endDate; void details; void timeNote; void location; void organiser; void link;
-    await assertSucceeds(setDoc(doc(admin(), "initiatives/minimal"), minimal));
+    // The app always writes every field, so a listing with fields left out is refused.
+    const { details, ...missing } = ini({ kind: "education" });
+    void details;
+    await assertFails(setDoc(doc(admin(), "initiatives/minimal"), missing));
   });
   it("initiatives are validated even for admins", async () => {
     const db = admin();
@@ -798,7 +799,8 @@ describe("awareness initiatives", () => {
       { kind: "fundraiser" }, { title: "" }, { title: "x".repeat(121) }, { summary: "" }, { summary: "x".repeat(301) },
       { details: "x".repeat(3001) }, { timeNote: "x".repeat(81) }, { location: "x".repeat(201) }, { organiser: "x".repeat(121) },
       { link: "http://example.org" }, { link: "javascript:alert(1)" }, { link: "https://exa mple.org" }, { link: "https://" + "a".repeat(500) },
-      { startDate: "19/06/2027" }, { startDate: null, endDate: "2027-06-20" }, { endDate: "2027-06-18" },
+      { startDate: "19/06/2027" }, { startDate: null, endDate: "2027-06-20" }, { endDate: "2027-06-18" }, { endDate: "20270620" },
+      { details: null }, { link: null }, { startDate: 20270619 },
       { status: "live" }, { featured: "yes" }, { extra: 1 }, { createdAt: new Date(2020, 0, 1) }, { updatedAt: new Date(2020, 0, 1) },
     ];
     for (const o of bad) await assertFails(setDoc(doc(db, "initiatives/bad"), ini(o)));
