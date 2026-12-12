@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import StoryArticle from "@/components/StoryArticle";
 import { getPublicStory } from "@/lib/story-server";
+import { getCollectionsForStory } from "@/lib/collections-server";
 import { storyDescription } from "@/lib/story-view";
 import { SITE } from "@/lib/site";
 
@@ -50,7 +51,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function StoryPage({ params }: Props) {
   const { id } = await params;
-  const story = await getPublicStory(id);
+  const [story, collections] = await Promise.all([getPublicStory(id), getCollectionsForStory(id)]);
   if (!story) notFound();
-  return <StoryArticle story={story} />;
+  return <StoryArticle story={story} collections={collections} />;
 }

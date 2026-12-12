@@ -3,6 +3,7 @@ import MedicalDisclaimer from "@/components/MedicalDisclaimer";
 
 const LINKS = [
   { href: "/stories", label: "Stories" },
+  { href: "/collections", label: "Collections" },
   { href: "/encouragement", label: "Encouragement wall" },
   { href: "/resources", label: "Resources" },
   { href: "/submit", label: "Share your story" },

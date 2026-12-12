@@ -138,6 +138,8 @@ beforeEach(async () => {
     await setDoc(doc(db, "library/lib1"), { ...validLibrary(), createdAt: new Date(), updatedAt: new Date() });
     await setDoc(doc(db, "library/lib2"), { ...validLibrary({ status: "archived" }), createdAt: new Date(), updatedAt: new Date() });
     await setDoc(doc(db, "resourceSuggestions/s1"), { ...validSuggestion(), createdAt: new Date() });
+    await setDoc(doc(db, "storyCollections/growing-up"), { title: "Growing Up", description: "", storyIds: ["published", "pending"], order: 1, status: "published", createdAt: new Date(), updatedAt: new Date() });
+    await setDoc(doc(db, "storyCollections/draft-one"), { title: "Draft", description: "", storyIds: [], order: 2, status: "draft", createdAt: new Date(), updatedAt: new Date() });
     await setDoc(doc(db, "encouragement/n1"), { message: "You are not alone in this.", status: "published", consentGiven: true, createdAt: new Date() });
     await setDoc(doc(db, "encouragement/n2"), { message: "Waiting for review here.", status: "pending", consentGiven: true, createdAt: new Date() });
     await setDoc(doc(db, "encouragement/n3"), { message: "Removed note text here.", status: "archived", moderationReason: "x", consentGiven: true, createdAt: new Date() });
@@ -712,5 +714,47 @@ describe("encouragement wall", () => {
     b.update(doc(db, "encouragement/n1"), { status: "archived", moderationReason: "Reported: contains a phone number", moderatedAt: serverTimestamp(), moderatedBy: "admin1" });
     b.set(doc(collection(db, "moderationLog")), { action: "archive", targetPath: "encouragement/n1", reason: "Reported", adminUid: "admin1", at: serverTimestamp() });
     await assertSucceeds(b.commit());
+  });
+});
+
+describe("story collections", () => {
+  const col = (o = {}) => ({ title: "What I Wish My Teachers Knew", description: "Stories about school.", storyIds: ["published"], order: 3, status: "draft", createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...o });
+
+  it("the public reads published collections only", async () => {
+    await assertSucceeds(getDoc(doc(anon(), "storyCollections/growing-up")));
+    await assertFails(getDoc(doc(anon(), "storyCollections/draft-one")));
+    await assertSucceeds(getDocs(query(collection(anon(), "storyCollections"), where("status", "==", "published"))));
+    await assertFails(getDocs(collection(anon(), "storyCollections")));
+    await assertSucceeds(getDocs(collection(admin(), "storyCollections")));
+  });
+  it("listing a story in a published collection doesn't make it readable", async () => {
+    await assertFails(getDoc(doc(anon(), "stories/pending")));
+  });
+  it("only admins create, edit and delete collections", async () => {
+    await assertFails(setDoc(doc(anon(), "storyCollections/teachers"), col()));
+    await assertFails(setDoc(doc(visitor(), "storyCollections/teachers"), col()));
+    await assertSucceeds(setDoc(doc(admin(), "storyCollections/teachers"), col()));
+    await assertSucceeds(updateDoc(doc(admin(), "storyCollections/teachers"), { status: "published", storyIds: ["published", "legacy"], updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(visitor(), "storyCollections/growing-up"), { title: "Hijacked", updatedAt: serverTimestamp() }));
+    await assertFails(deleteDoc(doc(visitor(), "storyCollections/growing-up")));
+    await assertSucceeds(deleteDoc(doc(admin(), "storyCollections/teachers")));
+  });
+  it("collections are validated even for admins", async () => {
+    const db = admin();
+    await assertFails(setDoc(doc(db, "storyCollections/Bad_Slug"), col()));
+    await assertFails(setDoc(doc(db, "storyCollections/ok-slug"), col({ title: "" })));
+    await assertFails(setDoc(doc(db, "storyCollections/ok-slug"), col({ description: "x".repeat(501) })));
+    await assertFails(setDoc(doc(db, "storyCollections/ok-slug"), col({ storyIds: Array.from({ length: 51 }, (_, i) => `s${i}`) })));
+    await assertFails(setDoc(doc(db, "storyCollections/ok-slug"), col({ status: "featured" })));
+    await assertFails(setDoc(doc(db, "storyCollections/ok-slug"), col({ extra: true })));
+    await assertFails(setDoc(doc(db, "storyCollections/ok-slug"), col({ createdAt: new Date(2020, 0, 1) })));
+    await assertFails(updateDoc(doc(db, "storyCollections/growing-up"), { createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db, "storyCollections/growing-up"), { title: "No timestamp" }));
+  });
+  it("admins can log creating and deleting a collection", async () => {
+    for (const action of ["create", "delete"]) {
+      await assertSucceeds(setDoc(doc(collection(admin(), "moderationLog")), { action, targetPath: "storyCollections/growing-up", reason: null, adminUid: "admin1", at: serverTimestamp() }));
+    }
+    await assertFails(setDoc(doc(collection(admin(), "moderationLog")), { action: "erase", targetPath: "storyCollections/growing-up", reason: null, adminUid: "admin1", at: serverTimestamp() }));
   });
 });

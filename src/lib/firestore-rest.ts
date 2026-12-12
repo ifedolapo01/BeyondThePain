@@ -60,11 +60,20 @@ async function request(url: string, init: RequestInit & { next?: { revalidate?: 
 /**
  * Reads one document as an anonymous visitor would. Returns null when it doesn't
  * exist or isn't public; throws FirestoreUnavailableError when Firestore can't answer.
- * Never cached, so a moderation decision takes effect on the next page view.
+ * Not cached by default, so a moderation decision takes effect on the next page view.
+ * Pass `revalidateSeconds` where slightly stale data is fine (collection previews),
+ * to save reads on the free plan.
  */
-export async function getPublicDocument(collection: string, id: string): Promise<Record<string, unknown> | null> {
+export async function getPublicDocument(
+  collection: string,
+  id: string,
+  opts: { revalidateSeconds?: number } = {},
+): Promise<Record<string, unknown> | null> {
   if (!isSafeDocId(id)) return null;
-  const res = await request(`${ROOT}/${collection}/${id}`, { cache: "no-store" });
+  const res = await request(
+    `${ROOT}/${collection}/${id}`,
+    opts.revalidateSeconds ? { next: { revalidate: opts.revalidateSeconds } } : { cache: "no-store" },
+  );
   if (res.status === 404) return null;
   if (res.status === 403) {
     // Normally the rules saying "not public". Anything else (e.g. App Check refusing
@@ -121,6 +130,31 @@ export async function listPublishedEncouragement(max = 500): Promise<{ id: strin
       },
     }),
     cache: "no-store",
+  });
+  if (!res.ok) throw new FirestoreUnavailableError(`Firestore answered ${res.status}`);
+  const rows = (await res.json()) as { document?: { name: string; fields?: Record<string, RestValue> } }[];
+  return rows
+    .filter((r) => r.document)
+    .map((r) => ({ id: r.document!.name.split("/").pop()!, fields: decodeFields(r.document!.fields ?? {}) }));
+}
+
+/**
+ * Published story collections. Cached for a minute: collections change rarely,
+ * and the list is read on every story page.
+ */
+export async function listPublishedCollections(max = 100): Promise<{ id: string; fields: Record<string, unknown> }[]> {
+  const res = await request(`${ROOT}:runQuery`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "storyCollections" }],
+        where: { fieldFilter: { field: { fieldPath: "status" }, op: "EQUAL", value: { stringValue: "published" } } },
+        select: { fields: ["title", "description", "storyIds", "order", "updatedAt"].map((fieldPath) => ({ fieldPath })) },
+        limit: max,
+      },
+    }),
+    next: { revalidate: 60 },
   });
   if (!res.ok) throw new FirestoreUnavailableError(`Firestore answered ${res.status}`);
   const rows = (await res.json()) as { document?: { name: string; fields?: Record<string, RestValue> } }[];

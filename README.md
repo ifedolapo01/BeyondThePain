@@ -52,6 +52,15 @@ NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run dev
 - Each story ends with a quiet line pointing to the wall and to emotional-support resources. Stories never get forced upbeat messages: some experiences don't end happily.
 - Scale: the wall loads up to 500 notes and sorts them on the server, so no composite index is needed. Add paging if it grows beyond that.
 
+### Story collections
+
+- `/collections` lists curated groups of stories around shared experiences (for example "Growing Up with Sickle Cell" or "What I Wish My Teachers Knew"); `/collections/<slug>` shows one collection's stories in the order an admin chose.
+- Admins manage them in the admin desk → **Collections**: create, edit the title and description, search published stories to add, reorder or remove them, publish or move back to drafts, reorder collections, and delete (the stories themselves are never touched). "Add suggested collections" creates the six themes from the brief as empty drafts. Creating, editing and deleting are written to the moderation log.
+- Stored in `storyCollections/{slug}` (title, description, up to 50 story IDs, order, status `draft`/`published`). Only admins can write; readers can only read published collections, and the web address (slug) never changes after creation, so links keep working.
+- Readers only ever see published stories: a collection skips stories that were later archived or removed, and a collection with no published stories isn't shown at all (its page is a 404). Admins see such stories flagged in the editor.
+- Story pages show "Part of: …" links to the collections that include them, and the stories page has an "Explore collections" strip.
+- Caching (to stay within the free Firestore read allowance): the list of published collections is cached for a minute, and the overview page reuses story reads for up to 5 minutes. A single collection's page always reads fresh, so a removed story disappears from it on the next view.
+
 ## Resource centre
 
 `/resources` has two clearly separated areas:
@@ -158,6 +167,12 @@ Public pages now only show content whose `status` is `published`, and existing c
 
 1. Deploy the rules with the code: `npx firebase deploy --only firestore:rules --project beyond-the-pain` (adds the `encouragement` collection, lets notes appear on "My submissions" and lets readers report notes; no new indexes).
 2. Until the rules are deployed, the wall shows "We couldn't load the encouragement wall" and sending a note fails, so deploy them as soon as the code is live.
+
+## Deploying story collections
+
+1. Deploy the rules with the code: `npx firebase deploy --only firestore:rules --project beyond-the-pain` (adds the `storyCollections` collection and the `create`/`delete` log actions; no new indexes).
+2. Until the rules are deployed, `/collections` can't load and the admin **Collections** section can't save, but story pages and the stories page keep working (the collection links are optional).
+3. In the admin desk → **Collections**, add the suggested collections (or your own), add stories, and publish.
 
 ## Photo and video uploads (Vercel Blob)
 
