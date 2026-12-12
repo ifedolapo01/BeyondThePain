@@ -2,8 +2,6 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDoc,
-  getDocs,
   orderBy,
   query,
   serverTimestamp,
@@ -11,8 +9,9 @@ import {
   writeBatch,
   type DocumentData,
   type DocumentReference,
-  type WriteBatch,
+  type WriteBatch
 } from "firebase/firestore";
+import { getDocsOnline, getDocOnline } from "@/lib/firestore-read";
 import { db } from "@/lib/firebase";
 import { ensureVisitor } from "@/lib/visitor";
 
@@ -83,7 +82,7 @@ export async function submitWithTracking(kind: SubmissionKind, ref: DocumentRefe
  */
 export async function syncOwnerStatus(batch: WriteBatch, target: DocumentReference, status: string) {
   const ownerRef = doc(target, "private", "owner");
-  const snap = await getDoc(ownerRef).catch(() => null);
+  const snap = await getDocOnline(ownerRef).catch(() => null);
   if (snap?.exists()) batch.update(ownerRef, { status });
 }
 
@@ -97,14 +96,14 @@ export interface MySubmission {
 }
 
 export async function listMySubmissions(uid: string): Promise<MySubmission[]> {
-  const snap = await getDocs(query(collection(db, "users", uid, "submissions"), orderBy("createdAt", "desc")));
+  const snap = await getDocsOnline(query(collection(db, "users", uid, "submissions"), orderBy("createdAt", "desc")));
   return Promise.all(
     snap.docs.map(async (d) => {
       const data = d.data();
       const kind = data.kind as SubmissionKind;
       let status: string | null = null;
       try {
-        const owner = await getDoc(doc(db, COLLECTION[kind], data.targetId, "private", "owner"));
+        const owner = await getDocOnline(doc(db, COLLECTION[kind], data.targetId, "private", "owner"));
         status = owner.exists() ? (owner.data().status as string) : null;
       } catch {
         status = null;

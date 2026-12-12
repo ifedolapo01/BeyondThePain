@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useId, useState } from "react";
 import Link from "next/link";
-import { collection, doc, getDoc, getDocs, serverTimestamp, writeBatch } from "firebase/firestore";
+import { collection, doc, serverTimestamp, writeBatch } from "firebase/firestore";
+import { getDocsOnline, getDocOnline } from "@/lib/firestore-read";
 import { auth, db } from "@/lib/firebase";
 import { reportReasonLabel } from "@/lib/reports";
 import { syncOwnerStatus } from "@/lib/submissions";
@@ -57,7 +58,7 @@ export default function ReportsQueue({ onChanged }: { onChanged?: () => void }) 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const snap = await getDocs(collection(db, "reports"));
+      const snap = await getDocsOnline(collection(db, "reports"));
       const reports: Report[] = snap.docs.map((d) => {
         const x = d.data();
         return {
@@ -75,7 +76,7 @@ export default function ReportsQueue({ onChanged }: { onChanged?: () => void }) 
       shown.forEach((r) => byTarget.set(r.targetPath, [...(byTarget.get(r.targetPath) ?? []), r]));
       const built = await Promise.all(
         [...byTarget.entries()].map(async ([targetPath, list]) => {
-          const t = await getDoc(doc(db, targetPath)).catch(() => null);
+          const t = await getDocOnline(doc(db, targetPath)).catch(() => null);
           const x = t?.exists() ? t.data() : null;
           return {
             targetPath,

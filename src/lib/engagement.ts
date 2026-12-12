@@ -2,8 +2,6 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDoc,
-  getDocs,
   increment,
   limit,
   orderBy,
@@ -11,8 +9,9 @@ import {
   serverTimestamp,
   setDoc,
   where,
-  writeBatch,
+  writeBatch
 } from "firebase/firestore";
+import { getDocsOnline, getDocOnline } from "@/lib/firestore-read";
 import { db } from "@/lib/firebase";
 import { STATUS } from "@/lib/moderation";
 import { ensureVisitor } from "@/lib/visitor";
@@ -43,7 +42,7 @@ export function legacyReactionTotal(data: { empathyCount?: number; strengthCount
 }
 
 export async function getMyReactions(storyId: string, uid: string): Promise<MyReactions> {
-  const snap = await getDoc(doc(db, "stories", storyId, "reactions", uid));
+  const snap = await getDocOnline(doc(db, "stories", storyId, "reactions", uid));
   return snap.exists() ? (snap.data() as MyReactions) : {};
 }
 
@@ -79,7 +78,7 @@ export interface Bookmark {
 const bookmarkId = (kind: BookmarkKind, targetId: string) => `${kind}_${targetId}`;
 
 export async function isBookmarked(uid: string, kind: BookmarkKind, targetId: string): Promise<boolean> {
-  return (await getDoc(doc(db, "users", uid, "bookmarks", bookmarkId(kind, targetId)))).exists();
+  return (await getDocOnline(doc(db, "users", uid, "bookmarks", bookmarkId(kind, targetId)))).exists();
 }
 
 export async function setBookmark(kind: BookmarkKind, targetId: string, title: string, saved: boolean): Promise<void> {
@@ -93,7 +92,7 @@ export async function setBookmark(kind: BookmarkKind, targetId: string, title: s
 }
 
 export async function listBookmarks(uid: string): Promise<Bookmark[]> {
-  const snap = await getDocs(query(collection(db, "users", uid, "bookmarks"), orderBy("createdAt", "desc")));
+  const snap = await getDocsOnline(query(collection(db, "users", uid, "bookmarks"), orderBy("createdAt", "desc")));
   return snap.docs.map((d) => {
     const data = d.data();
     return {
@@ -128,7 +127,7 @@ export const SUGGESTED_PROMPTS = [
 ];
 
 export async function fetchPrompts({ activeOnly }: { activeOnly: boolean }): Promise<Prompt[]> {
-  const snap = await getDocs(collection(db, "prompts"));
+  const snap = await getDocsOnline(collection(db, "prompts"));
   return snap.docs
     .map((d) => {
       const data = d.data();
@@ -155,5 +154,5 @@ export async function fetchFeaturedStoryDocs(count: number) {
     orderBy("featuredAt", "desc"),
     limit(count)
   );
-  return (await getDocs(q)).docs;
+  return (await getDocsOnline(q)).docs;
 }

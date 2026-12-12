@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import { doc } from "firebase/firestore";
+import { getDocOnline } from "@/lib/firestore-read";
 
 import StoryArticle from "@/components/StoryArticle";
 import { auth, db } from "@/lib/firebase";
@@ -27,9 +28,9 @@ export default function StoryNotFound() {
     return onAuthStateChanged(auth, async (user) => {
       if (!user || user.isAnonymous) return setPreview(null);
       try {
-        const admin = await getDoc(doc(db, "admins", user.uid));
+        const admin = await getDocOnline(doc(db, "admins", user.uid));
         if (!admin.exists()) return;
-        const snap = await getDoc(doc(db, "stories", id));
+        const snap = await getDocOnline(doc(db, "stories", id));
         if (!snap.exists()) return;
         const d = snap.data();
         setPreview({ story: toStoryView(id, d), status: typeof d.status === "string" ? d.status : "published" });

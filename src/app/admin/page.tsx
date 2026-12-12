@@ -3,18 +3,17 @@
 import { useState, useEffect, useCallback } from 'react';
 import { 
   collection, 
-  getDocs, 
   query, 
   orderBy, 
-  doc, 
-  getDoc,
+  doc,
   serverTimestamp,
   collectionGroup,
   where,
   writeBatch,
   deleteField,
-  type DocumentReference,
+  type DocumentReference
 } from 'firebase/firestore';
+import { getDocsOnline, getDocOnline } from '@/lib/firestore-read';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { db, auth } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
@@ -132,7 +131,7 @@ export default function AdminDashboard() {
       // Being signed in is not enough: the account must be listed in /admins.
       // Firestore rules enforce the same check on every admin read and write.
       try {
-        const adminDoc = await getDoc(doc(db, 'admins', user.uid));
+        const adminDoc = await getDocOnline(doc(db, 'admins', user.uid));
         setAdminState(adminDoc.exists() ? 'admin' : 'not-admin');
       } catch (error) {
         console.error('Admin check failed:', error);
@@ -155,7 +154,7 @@ export default function AdminDashboard() {
         // Only fetch archived comments for this tab
         try {
           const commentsQ = query(collectionGroup(db, "comments"), where("status", "==", "archived"));
-          const commentsSnap = await getDocs(commentsQ);
+          const commentsSnap = await getDocsOnline(commentsQ);
           commentsSnap.forEach(docSnap => {
             const data = docSnap.data();
             const pathParts = docSnap.ref.path.split('/');
@@ -182,7 +181,7 @@ export default function AdminDashboard() {
       } else {
         const collectionName = activeTab === 'stories' ? "stories" : "resources";
         const q = query(collection(db, collectionName), orderBy("createdAt", "desc"));
-        const snap = await getDocs(q);
+        const snap = await getDocsOnline(q);
         snap.forEach(docSnap => {
           const data = docSnap.data();
           const status = effectiveStatus(data);
@@ -237,7 +236,7 @@ export default function AdminDashboard() {
     setIsFetchingComments(true);
     try {
       const q = query(collection(db, "stories", storyId, "comments"), orderBy("createdAt", "desc"));
-      const snap = await getDocs(q);
+      const snap = await getDocsOnline(q);
       const comments: CommentItem[] = [];
       snap.forEach(docSnap => {
         const data = docSnap.data();
@@ -274,9 +273,9 @@ export default function AdminDashboard() {
   const scanLegacy = useCallback(async () => {
     try {
       const [storiesSnap, resourcesSnap, commentsSnap] = await Promise.all([
-        getDocs(collection(db, 'stories')),
-        getDocs(collection(db, 'resources')),
-        getDocs(collectionGroup(db, 'comments')),
+        getDocsOnline(collection(db, 'stories')),
+        getDocsOnline(collection(db, 'resources')),
+        getDocsOnline(collectionGroup(db, 'comments')),
       ]);
       const scan: LegacyScan = { stories: [], resources: [], heldResources: [], comments: [] };
       storiesSnap.forEach(d => { if (!d.data().status) scan.stories.push(d.ref); });

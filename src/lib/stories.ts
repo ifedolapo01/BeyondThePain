@@ -1,13 +1,13 @@
 import {
   collection,
-  getDocs,
   limit,
   orderBy,
   query,
   where,
   type DocumentData,
-  type QueryDocumentSnapshot,
+  type QueryDocumentSnapshot
 } from "firebase/firestore";
+import { getDocsOnline } from "@/lib/firestore-read";
 import { db } from "@/lib/firebase";
 import { STATUS } from "@/lib/moderation";
 import { contributorTypeOf, legacyCategoryFor, readingMinutes, type ContributorTypeId, type Topic } from "@/lib/taxonomy";
@@ -71,7 +71,7 @@ export function storySummaryFrom(id: string, d: Record<string, any>): StorySumma
  */
 export async function fetchPublishedStories(): Promise<StorySummary[]> {
   const q = query(collection(db, "stories"), where("status", "==", STATUS.published), orderBy("createdAt", "desc"));
-  const snap = await getDocs(q);
+  const snap = await getDocsOnline(q);
   return snap.docs.map(toStorySummary);
 }
 
@@ -86,7 +86,7 @@ export async function fetchRelatedStories(
   const add = async (field: string, value: string) => {
     if (results.size >= count) return;
     // Equality-only queries: served by single-field indexes, no composite index required.
-    const snap = await getDocs(
+    const snap = await getDocsOnline(
       query(published, where("status", "==", STATUS.published), where(field, "==", value), limit(count + 1))
     );
     for (const docSnap of snap.docs) {
@@ -103,7 +103,7 @@ export async function fetchRelatedStories(
 }
 
 export async function fetchTopics({ activeOnly }: { activeOnly: boolean }): Promise<Topic[]> {
-  const snap = await getDocs(collection(db, "topics"));
+  const snap = await getDocsOnline(collection(db, "topics"));
   const topics = snap.docs.map((d) => {
     const data = d.data();
     return {

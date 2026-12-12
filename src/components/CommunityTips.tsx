@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { collection, getDocs, query, orderBy, where } from 'firebase/firestore';
+import { collection, query, orderBy, where } from 'firebase/firestore';
+import { getDocsOnline } from '@/lib/firestore-read';
 import { db } from '@/lib/firebase';
 import { motion, AnimatePresence } from 'framer-motion';
 import ResourceCard, { Resource } from '@/components/ResourceCard';
@@ -23,7 +24,7 @@ export default function CommunityTips() {
     const fetchResources = async () => {
       try {
         const q = query(collection(db, "resources"), where("status", "==", STATUS.published), orderBy("createdAt", "desc"));
-        const querySnapshot = await getDocs(q);
+        const querySnapshot = await getDocsOnline(q);
         const fetchedResources: Resource[] = [];
         querySnapshot.forEach((doc) => {
           fetchedResources.push({ id: doc.id, ...doc.data() } as Resource);

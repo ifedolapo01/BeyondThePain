@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useId, useState } from "react";
 import Link from "next/link";
-import { collection, doc, getDocs, query, serverTimestamp, where, writeBatch } from "firebase/firestore";
+import { collection, doc, query, serverTimestamp, where, writeBatch } from "firebase/firestore";
+import { getDocsOnline } from "@/lib/firestore-read";
 import { auth, db } from "@/lib/firebase";
 import { syncOwnerStatus } from "@/lib/submissions";
 import { formatDate } from "@/lib/stories";
@@ -44,7 +45,7 @@ export default function EncouragementQueue({ onChanged }: { onChanged?: () => vo
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const snap = await getDocs(query(collection(db, "encouragement"), where("status", "in", STATUSES[view])));
+      const snap = await getDocsOnline(query(collection(db, "encouragement"), where("status", "in", STATUSES[view])));
       setNotes(
         snap.docs
           .map((d) => {
