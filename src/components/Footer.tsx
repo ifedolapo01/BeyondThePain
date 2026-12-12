@@ -5,6 +5,8 @@ const LINKS = [
   { href: "/stories", label: "Stories" },
   { href: "/resources", label: "Resources" },
   { href: "/submit", label: "Share your story" },
+  { href: "/my-submissions", label: "My submissions" },
+  { href: "/saved", label: "Saved" },
   { href: "/guidelines", label: "Community guidelines" },
   { href: "/privacy", label: "Privacy" },
 ];

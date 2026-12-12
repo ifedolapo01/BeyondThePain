@@ -43,6 +43,10 @@ export default function PrivacyPage() {
             <strong>Resource suggestions:</strong> the resource name, link, publisher, category and note you enter,
             your name if you give one, and when you sent it. Suggestions are never published: only moderators see them.
           </li>
+          <li>
+            <strong>Reports:</strong> what you reported, the reason you chose, any note you add, and when. Reports
+            don&apos;t record who sent them, and only moderators see them.
+          </li>
           <li>A record that you agreed to publication when you submitted.</li>
         </ul>
       </section>
@@ -64,17 +68,23 @@ export default function PrivacyPage() {
       </section>
 
       <section className="mb-10">
-        <h2 className="text-2xl font-bold text-gray-900 mb-3">Reactions and saved items</h2>
+        <h2 className="text-2xl font-bold text-gray-900 mb-3">Reactions, saved items and your submissions</h2>
         <p className="mb-3">
-          The first time you react to a story or save something, your browser is given a random anonymous ID.
-          It isn&apos;t linked to your name, email or device, and we don&apos;t create it just because you visit.
+          The first time you react to a story, save something or send a submission, your browser is given a random
+          anonymous ID. It isn&apos;t linked to your name, email or device, and we don&apos;t create it just because you
+          visit.
         </p>
         <ul className="list-disc pl-6 space-y-2">
           <li>Your reactions and saved items are tied to that ID. Only you can see which stories you reacted to or saved.</li>
+          <li>
+            Submissions you send are privately linked to that ID so you can follow their progress on{" "}
+            <Link href="/my-submissions" className="underline">My submissions</Link>. Only you and our moderators can see
+            that link; it is never shown on the site.
+          </li>
           <li>Stories show how many people reacted in total, never who reacted.</li>
           <li>
-            Clearing your browser data, or using another browser or device, starts a new ID. Reactions and saved items from
-            the old one can&apos;t be recovered.
+            Clearing your browser data, or using another browser or device, starts a new ID. Reactions, saved items and
+            the submissions list from the old one can&apos;t be recovered.
           </li>
         </ul>
       </section>

@@ -1,5 +1,6 @@
 "use client";
 
+import ReportButton from "@/components/ReportButton";
 import { useState, useEffect } from 'react';
 import { collection, addDoc, query, orderBy, onSnapshot, serverTimestamp, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -187,6 +188,9 @@ export default function CommentSection({ storyId }: { storyId: string }) {
                   <p className="text-gray-700 text-sm leading-relaxed">
                     {comment.content}
                   </p>
+                  <div className="mt-3">
+                    <ReportButton targetPath={`stories/${storyId}/comments/${comment.id}`} what={`comment by ${comment.authorName}`} />
+                  </div>
                 </motion.div>
               ))}
             </AnimatePresence>

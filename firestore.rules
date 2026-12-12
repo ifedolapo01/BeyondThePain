@@ -72,6 +72,34 @@ service cloud.firestore {
         && d.consentGiven == true;
     }
 
+    // ---------- private submission ownership ----------
+    // A submission can carry a private record, <submission>/private/owner, that links
+    // it to the anonymous visitor who sent it, so they can follow its status on
+    // "My submissions". It holds only the visitor's uid and a status that admins
+    // keep in step. The submission itself stays unreadable to its sender until it
+    // is published, so moderators' notes stay private.
+
+    function validOwnerCreate(parent) {
+      return signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'status'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        // Only in the same write that creates a brand-new pending submission,
+        // so nobody can claim someone else's.
+        && !exists(parent)
+        && getAfter(parent).data.status == 'pending';
+    }
+
+    function validOwnerStatusUpdate(statuses) {
+      return isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in statuses;
+    }
+
+    function ownsRecord(owner) {
+      return signedIn() && owner.data.uid == request.auth.uid;
+    }
+
     // ---------- admins ----------
 
     match /admins/{uid} {
@@ -111,6 +139,27 @@ service cloud.firestore {
     }
 
     // ---------- visitor bookmarks (private to the visitor) ----------
+
+    match /users/{uid}/submissions/{submissionId} {
+      function ownerAfter(collectionName, id) {
+        return getAfter(/databases/$(database)/documents/$(collectionName)/$(id)/private/owner).data.uid == uid;
+      }
+      function validSubmissionEntry(d) {
+        return d.keys().hasOnly(['kind', 'targetId', 'title', 'createdAt'])
+          && d.targetId is string
+          && d.targetId.matches('^[A-Za-z0-9]{20}$')
+          && submissionId == d.kind + '_' + d.targetId
+          && isText(d.title, 1, 200)
+          && d.createdAt == request.time
+          // Must point at a submission this visitor owns (written in the same batch).
+          && ((d.kind == 'story' && ownerAfter('stories', d.targetId))
+              || (d.kind == 'tip' && ownerAfter('resources', d.targetId))
+              || (d.kind == 'suggestion' && ownerAfter('resourceSuggestions', d.targetId)));
+      }
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid && validSubmissionEntry(request.resource.data);
+      allow update: if false;
+    }
 
     match /users/{uid}/bookmarks/{bookmarkId} {
       function isOwner() {
@@ -211,6 +260,41 @@ service cloud.firestore {
         && request.resource.data.status in ['accepted', 'declined']
         && request.resource.data.reviewedBy == request.auth.uid
         && request.resource.data.reviewedAt == request.time;
+
+      match /private/{docId} {
+        allow get: if isAdmin() || (docId == 'owner' && ownsRecord(resource));
+        allow create: if docId == 'owner'
+          && validOwnerCreate(/databases/$(database)/documents/resourceSuggestions/$(suggestionId));
+        allow update: if docId == 'owner'
+          && validOwnerStatusUpdate(['pending', 'accepted', 'declined']);
+        allow list, delete: if false;
+      }
+    }
+
+    // ---------- reports from readers ----------
+
+    match /reports/{reportId} {
+      function validReport(d) {
+        return d.keys().hasOnly(['targetPath', 'reason', 'details', 'status', 'createdAt'])
+          && d.keys().hasAll(['targetPath', 'reason', 'status', 'createdAt'])
+          && d.targetPath is string
+          && d.targetPath.matches('^stories/[A-Za-z0-9]{1,40}(/comments/[A-Za-z0-9]{1,40})?$')
+          && d.reason in ['personal-info', 'harmful', 'medical', 'spam', 'other']
+          && optionalText(d, 'details', 500)
+          && d.status == 'open'
+          && d.createdAt == request.time
+          // Only content the reporter can actually see.
+          && isPublished(get(path('/databases/' + database + '/documents/' + d.targetPath)).data);
+      }
+
+      allow create: if validReport(request.resource.data);
+      allow read: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedAt', 'reviewedBy'])
+        && request.resource.data.status in ['resolved', 'dismissed']
+        && request.resource.data.reviewedBy == request.auth.uid
+        && request.resource.data.reviewedAt == request.time;
+      allow delete: if false;
     }
 
     match /moderationLog/{entryId} {
@@ -218,7 +302,7 @@ service cloud.firestore {
       allow create: if isAdmin()
         && request.resource.data.adminUid == request.auth.uid
         && request.resource.data.at == request.time
-        && request.resource.data.action in ['approve', 'reject', 'archive', 'backfill', 'feature', 'unfeature']
+        && request.resource.data.action in ['approve', 'reject', 'archive', 'backfill', 'feature', 'unfeature', 'edit', 'resolve', 'dismiss']
         && isText(request.resource.data.targetPath, 1, 500)
         && optionalText(request.resource.data, 'reason', 2000);
       allow update, delete: if false;
@@ -322,6 +406,15 @@ service cloud.firestore {
       allow update: if isAdmin() || isReactionUpdate();
       allow delete: if isAdmin();
 
+      match /private/{docId} {
+        allow get: if isAdmin() || (docId == 'owner' && ownsRecord(resource));
+        allow create: if docId == 'owner'
+          && validOwnerCreate(/databases/$(database)/documents/stories/$(storyId));
+        allow update: if docId == 'owner'
+          && validOwnerStatusUpdate(['pending', 'published', 'rejected', 'archived']);
+        allow list, delete: if false;
+      }
+
       match /reactions/{uid} {
         function storyPath() {
           return /databases/$(database)/documents/stories/$(storyId);
@@ -398,6 +491,15 @@ service cloud.firestore {
       allow list: if resource.data.status == 'published' || isAdmin();
       allow create: if validNewResource(request.resource.data);
       allow update, delete: if isAdmin();
+
+      match /private/{docId} {
+        allow get: if isAdmin() || (docId == 'owner' && ownsRecord(resource));
+        allow create: if docId == 'owner'
+          && validOwnerCreate(/databases/$(database)/documents/resources/$(resourceId));
+        allow update: if docId == 'owner'
+          && validOwnerStatusUpdate(['pending', 'published', 'rejected', 'archived']);
+        allow list, delete: if false;
+      }
     }
   }
 }

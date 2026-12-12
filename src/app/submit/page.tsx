@@ -6,6 +6,7 @@ import ResourceForm from '@/components/ResourceForm';
 import ResourceSuggestionForm from '@/components/ResourceSuggestionForm';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 
 const TABS = [
   { id: 'story', label: 'Share a story', active: 'text-accent' },
@@ -63,6 +64,9 @@ export default function SubmitPage() {
         </h1>
         <p className="text-gray-600 max-w-lg mx-auto">
           Share a personal story, a practical tip from your own experience, or suggest a trusted resource for our library.
+        </p>
+        <p className="text-sm text-gray-600 mt-3">
+          Already sent something? <Link href="/my-submissions" className="font-semibold underline">Check its progress</Link>.
         </p>
       </div>
 

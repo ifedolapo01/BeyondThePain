@@ -55,13 +55,33 @@ NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run dev
 - **Suggestions**: anyone can suggest a library resource at `/submit?type=suggest`. Suggestions go to a private `resourceSuggestions` queue and never publish themselves. An admin either declines a suggestion or uses it to start an entry they write and check themselves.
 - The library starts empty, and no resources are pre-loaded. Add entries from sources you have checked.
 
+## Moderation desk
+
+The admin desk (`/admin`) opens with counts of what's waiting: stories, tips, resource suggestions and open reports. Each count links to its queue.
+
+- **Stories / Tips:** review, approve or reject submissions. **Edit text** fixes typos or removes personal details before approval; every edit is logged with an optional note. Published stories can be featured.
+- **Reports:** readers can report a published story or comment (reasons: private details, hurtful or unsafe, risky medical advice, spam, other). Reports are grouped by item. **Remove** archives the item with a private reason; **Keep it** dismisses the reports.
+- **Library, Topics, Prompts:** content management.
+- **Log:** the append-only `moderationLog`, newest first, filterable by action.
+- **Insights:** admin-only numbers: submissions per month, story outcomes, reactions by type, stories by perspective and topic, library and tip categories, and the most-reacted stories (to help choose highlights). Nothing here is public.
+
+## My submissions
+
+Contributors can follow their stories, tips and resource suggestions at `/my-submissions`, without an account.
+
+- When something is submitted, the browser's anonymous ID is recorded in a private `<submission>/private/owner` document (`{ uid, status }`), and an entry is added to `users/{uid}/submissions`.
+- Only that visitor and admins can read either. Admin decisions update the owner `status`.
+- The submission document itself stays private until it's published, so moderators' reasons are never shown to the sender.
+- The rules only allow an owner record in the same write that creates a new pending submission, so nobody can claim someone else's.
+- If anonymous sign-in is unavailable, or the rules aren't deployed yet, the submission is sent without tracking and nothing breaks.
+
 ## Content moderation model
 
 | Content | Who can create | Goes live |
 |---|---|---|
 | Stories | Anyone (no account) | After an admin approves it |
 | Community tips/resources | Anyone (no account) | After an admin approves it |
-| Comments | Anyone (no account) | Immediately; admins can archive |
+| Comments | Anyone (no account) | Immediately; readers can report, admins can archive |
 
 Every document carries a `status`: `pending`, `published`, `rejected` or `archived`. The public can only read `published` content. Every approve, reject and archive is recorded in the append-only `moderationLog` collection.
 
@@ -118,6 +138,11 @@ Public pages now only show content whose `status` is `published`, and existing c
 
 1. Deploy the rules with the code: `npx firebase deploy --only firestore:rules --project beyond-the-pain` (adds `library` and `resourceSuggestions`; no new indexes).
 2. In the admin desk → **Library**, add your first resources.
+
+## Deploying the Phase 4 changes
+
+1. Deploy the rules with the code: `npx firebase deploy --only firestore:rules --project beyond-the-pain` (adds `reports`, submission ownership and `users/{uid}/submissions`; no new indexes).
+2. Anonymous sign-in must stay enabled. It's also used for "My submissions" now.
 
 ## Photo and video uploads (Vercel Blob)
 

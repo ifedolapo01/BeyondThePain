@@ -27,10 +27,24 @@ import TopicManager from '@/components/admin/TopicManager';
 import StoryClassifier from '@/components/admin/StoryClassifier';
 import PromptManager from '@/components/admin/PromptManager';
 import LibraryManager from '@/components/admin/LibraryManager';
+import { syncOwnerStatus } from '@/lib/submissions';
+import ReportsQueue from '@/components/admin/ReportsQueue';
+import ModerationLogView from '@/components/admin/ModerationLogView';
+import AdminInsights from '@/components/admin/AdminInsights';
+import AdminOverview from '@/components/admin/AdminOverview';
+import ContentEditor from '@/components/admin/ContentEditor';
 
-type Tab = 'stories' | 'resources' | 'comments' | 'topics' | 'prompts' | 'library';
+type Tab = 'stories' | 'resources' | 'comments' | 'topics' | 'prompts' | 'library' | 'reports' | 'log' | 'insights';
 /** Tabs that manage their own data instead of the moderation queue. */
-const MANAGER_TABS: Tab[] = ['topics', 'prompts', 'library'];
+const MANAGER_TABS: Tab[] = ['reports', 'library', 'topics', 'prompts', 'log', 'insights'];
+const MANAGER_TAB_LABEL: Partial<Record<Tab, string>> = {
+  reports: 'Reports',
+  library: 'Library',
+  topics: 'Topics',
+  prompts: 'Prompts',
+  log: 'Log',
+  insights: 'Insights',
+};
 type ViewMode = 'pending' | 'active' | 'archived';
 type ModerationAction = 'approve' | 'reject' | 'archive';
 type AdminState = 'checking' | 'admin' | 'not-admin';
@@ -84,6 +98,7 @@ export default function AdminDashboard() {
   const [backfillResult, setBackfillResult] = useState<string | null>(null);
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [topics, setTopics] = useState<Topic[]>([]);
+  const [overviewKey, setOverviewKey] = useState(0);
   const [items, setItems] = useState<ModerateItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isFetching, setIsFetching] = useState(false);
@@ -320,6 +335,8 @@ export default function AdminDashboard() {
       moderatedBy: user.uid,
       ...(action === 'approve' ? { publishedAt: serverTimestamp() } : {}),
     });
+    // Keep the sender's "My submissions" status in step (comments have no owner record).
+    if (target.type !== 'comment') await syncOwnerStatus(batch, docRef, newStatus);
     batch.set(doc(collection(db, 'moderationLog')), {
       action,
       targetPath: docRef.path,
@@ -560,6 +577,20 @@ export default function AdminDashboard() {
         </div>
       </div>
 
+      <AdminOverview
+        refreshKey={`${activeTab}-${viewMode}-${overviewKey}`}
+        onOpen={(target) => {
+          setExpandedItemId(null);
+          setSearchQuery('');
+          if (target === 'stories' || target === 'resources') {
+            setActiveTab(target);
+            setViewMode('pending');
+          } else {
+            setActiveTab(target);
+          }
+        }}
+      />
+
       {/* Controls */}
       <div className="flex flex-col gap-4 mb-8">
         <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
@@ -580,30 +611,17 @@ export default function AdminDashboard() {
               {tab === 'resources' ? 'Tips' : tab.charAt(0).toUpperCase() + tab.slice(1)}
             </button>
           ))}
-          <button
-            onClick={() => { setActiveTab('topics'); setExpandedItemId(null); }}
-            className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all ${
-              activeTab === 'topics' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-800'
-            }`}
-          >
-            Topics
-          </button>
-          <button
-            onClick={() => { setActiveTab('prompts'); setExpandedItemId(null); }}
-            className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all ${
-              activeTab === 'prompts' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-800'
-            }`}
-          >
-            Prompts
-          </button>
-          <button
-            onClick={() => { setActiveTab('library'); setExpandedItemId(null); }}
-            className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all ${
-              activeTab === 'library' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-800'
-            }`}
-          >
-            Library
-          </button>
+          {MANAGER_TABS.map((tab) => (
+            <button
+              key={tab}
+              onClick={() => { setActiveTab(tab); setExpandedItemId(null); }}
+              className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all ${
+                activeTab === tab ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-800'
+              }`}
+            >
+              {MANAGER_TAB_LABEL[tab]}
+            </button>
+          ))}
           </div>
 
           {/* View Mode Toggle */}
@@ -673,7 +691,13 @@ export default function AdminDashboard() {
         )}
       </div>
 
-      {activeTab === 'library' ? (
+      {activeTab === 'reports' ? (
+        <ReportsQueue onChanged={() => setOverviewKey((k) => k + 1)} />
+      ) : activeTab === 'log' ? (
+        <ModerationLogView />
+      ) : activeTab === 'insights' ? (
+        <AdminInsights />
+      ) : activeTab === 'library' ? (
         <LibraryManager />
       ) : activeTab === 'prompts' ? (
         <PromptManager />
@@ -852,6 +876,13 @@ export default function AdminDashboard() {
                     >
                       {item.type === 'stories' ? (
                         <div>
+                          {!item.isComment && (
+                            <ContentEditor
+                              kind="stories"
+                              id={item.id}
+                              onSaved={(f) => setItems(prev => prev.map(i => i.id === item.id ? { ...i, title: f.title ?? i.title, story: f.story ?? i.story, snippet: f.snippet ?? i.snippet, authorName: f.authorName ?? i.authorName } : i))}
+                            />
+                          )}
                           {!item.isComment && item.contributorType && (
                             <StoryClassifier
                               storyId={item.id}
@@ -913,6 +944,11 @@ export default function AdminDashboard() {
                         </div>
                       ) : (
                         <div className="bg-gray-50/50 p-6 rounded-2xl">
+                          <ContentEditor
+                            kind="resources"
+                            id={item.id}
+                            onSaved={(f) => setItems(prev => prev.map(i => i.id === item.id ? { ...i, title: f.title ?? i.title, content: f.content ?? i.content, authorName: f.authorName ?? i.authorName } : i))}
+                          />
                           <p className="text-xs text-gray-600 uppercase tracking-widest font-black mb-2">Category: {item.category}</p>
                           <p className="text-gray-700 text-sm leading-relaxed">{item.content}</p>
                         </div>
