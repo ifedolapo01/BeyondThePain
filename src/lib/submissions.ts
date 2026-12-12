@@ -22,12 +22,13 @@ import { ensureVisitor } from "@/lib/visitor";
 // The submission itself stays private until it's published, so moderators' notes
 // are never exposed.
 
-export type SubmissionKind = "story" | "tip" | "suggestion";
+export type SubmissionKind = "story" | "tip" | "suggestion" | "encouragement";
 
 const COLLECTION: Record<SubmissionKind, string> = {
   story: "stories",
   tip: "resources",
   suggestion: "resourceSuggestions",
+  encouragement: "encouragement",
 };
 
 /**
@@ -129,6 +130,7 @@ export const KIND_LABEL: Record<SubmissionKind, string> = {
   story: "Story",
   tip: "Community tip",
   suggestion: "Resource suggestion",
+  encouragement: "Note of encouragement",
 };
 
 /** Plain-language status, and where (if anywhere) the item can be seen. */
@@ -140,7 +142,14 @@ export function describeStatus(kind: SubmissionKind, status: string | null, targ
       return {
         label: "Published",
         tone: "good",
-        href: kind === "story" ? `/stories/${targetId}` : kind === "tip" ? `/resources?view=tips#${targetId}` : undefined,
+        href:
+          kind === "story"
+            ? `/stories/${targetId}`
+            : kind === "tip"
+              ? `/resources?view=tips#${targetId}`
+              : kind === "encouragement"
+                ? `/encouragement#note-${targetId}`
+                : undefined,
       };
     case "accepted":
       return { label: "Added to the library", tone: "good" };

@@ -139,6 +139,19 @@ export default function StoryArticle({ story, preview = false, notice }: Props) 
 
             <ReactionBar storyId={id} initialCounts={story.reactionCounts} legacyTotal={story.legacyReactions} />
 
+            {/* A quiet offer of support, never a forced upbeat message: some stories don't end happily. */}
+            <aside aria-label="Support" className="mt-8 p-4 rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-700 leading-relaxed">
+              If this stirred up something difficult, you&apos;re not alone. You might find comfort in{" "}
+              <Link href="/encouragement" className="font-semibold text-gray-900 underline">
+                notes from the community
+              </Link>{" "}
+              or in{" "}
+              <Link href="/resources?category=mental-health" className="font-semibold text-gray-900 underline">
+                emotional support resources
+              </Link>
+              .
+            </aside>
+
             <div id="comments" className="pt-8 scroll-mt-28">
               <CommentSection storyId={id} />
             </div>

@@ -41,6 +41,10 @@ export default function PrivacyPage() {
             <strong>Comments:</strong> the comment, the name you enter and when you posted it.
           </li>
           <li>
+            <strong>Notes on the encouragement wall:</strong> the note, the name you enter, who you are (for example,
+            a parent or a friend) if you choose, and when you sent it.
+          </li>
+          <li>
             <strong>Resource suggestions:</strong> the resource name, link, publisher, category and note you enter,
             your name if you give one, and when you sent it. Suggestions are never published: only moderators see them.
           </li>
@@ -56,8 +60,8 @@ export default function PrivacyPage() {
         <h2 className="text-2xl font-bold text-gray-900 mb-3">What is public</h2>
         <ul className="list-disc pl-6 space-y-2">
           <li>
-            Stories and tips become public only after a moderator approves them. Until then, only
-            moderators can see them.
+            Stories, tips and notes of encouragement become public only after a moderator approves them. Until
+            then, only moderators can see them.
           </li>
           <li>Comments are public as soon as they are posted.</li>
           <li>

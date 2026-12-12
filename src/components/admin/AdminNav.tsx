@@ -4,12 +4,17 @@ import { useEffect, useState } from "react";
 import { collection, getCountFromServer, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
-export type AdminSection = "stories" | "resources" | "reports" | "library" | "topics" | "prompts" | "log" | "insights";
+export type AdminSection = "stories" | "resources" | "encouragement" | "reports" | "library" | "topics" | "prompts" | "log" | "insights";
 
 export const SECTION_INFO: Record<AdminSection, { label: string; title: string; description: string }> = {
   stories: { label: "Stories", title: "Stories", description: "Review new stories, and manage published stories and their comments." },
   resources: { label: "Community tips", title: "Community tips", description: "Personal tips from members. Each one is reviewed before it appears." },
-  reports: { label: "Reports", title: "Reports from readers", description: "Stories and comments readers have flagged. Reporters stay anonymous." },
+  encouragement: {
+    label: "Encouragement",
+    title: "Encouragement wall",
+    description: "Short notes for the encouragement wall. Each one is read before it appears; the words can't be edited, only approved or not.",
+  },
+  reports: { label: "Reports", title: "Reports from readers", description: "Stories, comments and notes readers have flagged. Reporters stay anonymous." },
   library: {
     label: "Library",
     title: "Resource library",
@@ -30,7 +35,7 @@ export const SECTION_INFO: Record<AdminSection, { label: string; title: string; 
 };
 
 const GROUPS: { label: string; items: AdminSection[] }[] = [
-  { label: "Review", items: ["stories", "resources", "reports"] },
+  { label: "Review", items: ["stories", "resources", "encouragement", "reports"] },
   { label: "Content", items: ["library", "topics", "prompts"] },
   { label: "Records", items: ["log", "insights"] },
 ];
@@ -39,6 +44,7 @@ const GROUPS: { label: string; items: AdminSection[] }[] = [
 const COUNTED: Partial<Record<AdminSection, { collectionName: string; status: string }>> = {
   stories: { collectionName: "stories", status: "pending" },
   resources: { collectionName: "resources", status: "pending" },
+  encouragement: { collectionName: "encouragement", status: "pending" },
   reports: { collectionName: "reports", status: "open" },
   library: { collectionName: "resourceSuggestions", status: "pending" },
 };
@@ -46,6 +52,7 @@ const COUNTED: Partial<Record<AdminSection, { collectionName: string; status: st
 const COUNT_LABEL: Partial<Record<AdminSection, string>> = {
   stories: "waiting for review",
   resources: "waiting for review",
+  encouragement: "waiting for review",
   reports: "open",
   library: "suggestions waiting",
 };
