@@ -14,7 +14,7 @@ export type ReportReasonId = (typeof REPORT_REASONS)[number]["id"];
 
 export const reportReasonLabel = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
 
-/** targetPath: "stories/{id}" or "stories/{id}/comments/{commentId}". */
+/** targetPath: "stories/{id}", "stories/{id}/comments/{commentId}" or "encouragement/{id}". */
 export async function sendReport(targetPath: string, reason: ReportReasonId, details: string) {
   await setDoc(doc(collection(db, "reports")), {
     targetPath,

@@ -31,7 +31,16 @@ interface Group {
 }
 
 const isComment = (path: string) => path.includes("/comments/");
-const storyIdOf = (path: string) => path.split("/")[1];
+const isNote = (path: string) => path.startsWith("encouragement/");
+const kindLabel = (path: string) => (isNote(path) ? "Encouragement note" : isComment(path) ? "Comment" : "Story");
+/** Lower-case noun for buttons: "Remove note", "Remove comment", "Remove story". */
+const kindNoun = (path: string) => (isNote(path) ? "note" : isComment(path) ? "comment" : "story");
+/** Where the reported item can be seen on the site. */
+const publicHref = (path: string) => {
+  const [, id] = path.split("/");
+  if (isNote(path)) return `/encouragement#note-${id}`;
+  return `/stories/${id}${isComment(path) ? "#comments" : ""}`;
+};
 
 /** Reader reports, grouped by the story or comment they're about. */
 export default function ReportsQueue({ onChanged }: { onChanged?: () => void }) {
@@ -76,7 +85,7 @@ export default function ReportsQueue({ onChanged }: { onChanged?: () => void }) 
                   exists: true,
                   status: (x.status as string) ?? "published",
                   title: x.title as string | undefined,
-                  text: (x.content ?? x.story ?? x.snippet) as string | undefined,
+                  text: (x.content ?? x.message ?? x.story ?? x.snippet) as string | undefined,
                   authorName: x.authorName as string | undefined,
                 }
               : { exists: false, status: "missing" },
@@ -176,7 +185,7 @@ export default function ReportsQueue({ onChanged }: { onChanged?: () => void }) 
               <li key={g.targetPath} className="bg-white rounded-xl border border-gray-200 p-6">
                 <div className="flex flex-wrap items-center gap-2 mb-2">
                   <span className="text-xs font-bold uppercase tracking-wide px-2 py-1 bg-gray-100 text-gray-700 rounded-md">
-                    {isComment(g.targetPath) ? "Comment" : "Story"}
+                    {kindLabel(g.targetPath)}
                   </span>
                   {open.length > 0 && (
                     <span className="text-xs font-bold px-2 py-1 bg-red-50 text-red-700 rounded-md">
@@ -188,8 +197,8 @@ export default function ReportsQueue({ onChanged }: { onChanged?: () => void }) 
                       {g.target.exists ? `Already ${g.target.status}` : "Deleted"}
                     </span>
                   )}
-                  <Link href={`/stories/${storyIdOf(g.targetPath)}${isComment(g.targetPath) ? "#comments" : ""}`} target="_blank" className="text-xs font-semibold text-accent underline">
-                    Open story
+                  <Link href={publicHref(g.targetPath)} target="_blank" className="text-xs font-semibold text-accent underline">
+                    {isNote(g.targetPath) ? "View on the wall" : "Open story"}
                   </Link>
                 </div>
                 {g.target.title && <p className="font-bold text-gray-900">{g.target.title}</p>}
@@ -245,7 +254,7 @@ export default function ReportsQueue({ onChanged }: { onChanged?: () => void }) 
                           disabled={busy === g.targetPath}
                           className="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-bold disabled:opacity-50"
                         >
-                          Remove {isComment(g.targetPath) ? "comment" : "story"}
+                          Remove {kindNoun(g.targetPath)}
                         </button>
                       ) : (
                         <button
