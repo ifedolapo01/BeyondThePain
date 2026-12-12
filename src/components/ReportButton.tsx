@@ -11,6 +11,7 @@ type Props = {
 
 /** A quiet "Report" control that opens a short form inline. Reports go to moderators only. */
 export default function ReportButton({ targetPath, what }: Props) {
+  const fid = useId();
   const formId = useId();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<ReportReasonId | "">("");
@@ -72,15 +73,17 @@ export default function ReportButton({ targetPath, what }: Props) {
           ))}
         </div>
       </fieldset>
-      <label className="block text-gray-800">
+      <div>
+        <label htmlFor={`${fid}-1`} className="block text-gray-800">
         Anything else moderators should know? <span className="text-gray-600">(optional)</span>
-        <textarea
+        </label>
+        <textarea id={`${fid}-1`}
           maxLength={500}
           value={details}
           onChange={(e) => setDetails(e.target.value)}
           className="mt-1 w-full p-2 bg-white border border-gray-200 rounded-lg h-20 resize-none focus:ring-2 focus:ring-accent/20 focus:border-accent outline-none"
         />
-      </label>
+      </div>
       <p className="text-xs text-gray-600">Only moderators see reports. We don&apos;t tell anyone who reported.</p>
       <div aria-live="assertive">
         {state === "error" && <p className="text-xs text-red-700">The report didn&apos;t send. Please try again.</p>}

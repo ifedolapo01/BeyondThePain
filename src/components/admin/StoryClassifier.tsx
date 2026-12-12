@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { doc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { CONTRIBUTOR_TYPES, type ContributorTypeId, type Topic } from "@/lib/taxonomy";
@@ -15,6 +15,7 @@ type Props = {
 
 /** Lets an admin set a story's perspective and topic (including older stories that pre-date them). */
 export default function StoryClassifier({ storyId, contributorType, topic, topics, onSaved }: Props) {
+  const fid = useId();
   const [type, setType] = useState<ContributorTypeId>(contributorType);
   const [topicId, setTopicId] = useState(topic ?? "");
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -39,19 +40,23 @@ export default function StoryClassifier({ storyId, contributorType, topic, topic
     <div className="p-4 rounded-xl bg-gray-50 border border-gray-100">
       <p className="text-sm font-semibold text-gray-900 mb-3">Perspective &amp; topic</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-        <label className="text-xs font-semibold text-gray-700">
+        <div>
+          <label htmlFor={`${fid}-1`} className="text-xs font-semibold text-gray-700">
           Shared by
-          <select className={`${selectClass} mt-1`} value={type} onChange={(e) => { setType(e.target.value as ContributorTypeId); setState("idle"); }}>
+          </label>
+          <select id={`${fid}-1`} className={`${selectClass} mt-1`} value={type} onChange={(e) => { setType(e.target.value as ContributorTypeId); setState("idle"); }}>
             {CONTRIBUTOR_TYPES.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.label}
               </option>
             ))}
           </select>
-        </label>
-        <label className="text-xs font-semibold text-gray-700">
+        </div>
+        <div>
+          <label htmlFor={`${fid}-2`} className="text-xs font-semibold text-gray-700">
           Topic
-          <select className={`${selectClass} mt-1`} value={topicId} onChange={(e) => { setTopicId(e.target.value); setState("idle"); }}>
+          </label>
+          <select id={`${fid}-2`} className={`${selectClass} mt-1`} value={topicId} onChange={(e) => { setTopicId(e.target.value); setState("idle"); }}>
             <option value="">No topic</option>
             {topics.map((t) => (
               <option key={t.id} value={t.id}>
@@ -60,7 +65,7 @@ export default function StoryClassifier({ storyId, contributorType, topic, topic
               </option>
             ))}
           </select>
-        </label>
+        </div>
       </div>
       <div className="flex items-center gap-3">
         <button

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { collection, doc, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { fetchPrompts, SUGGESTED_PROMPTS, type Prompt } from "@/lib/engagement";
@@ -17,6 +17,7 @@ const MAX_LENGTH = 300;
  * so turning one off just stops it being offered.
  */
 export default function PromptManager() {
+  const fid = useId();
   const [prompts, setPrompts] = useState<Prompt[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -138,13 +139,15 @@ export default function PromptManager() {
       ) : (
         <ol className="space-y-3">
           {prompts.map((p, i) => (
-            <li key={p.id} className={`bg-white rounded-xl border p-4 ${p.active ? "border-gray-100" : "border-dashed border-gray-300 opacity-75"}`}>
+            <li key={p.id} className={`bg-white rounded-xl border p-4 ${p.active ? "border-gray-100" : "border-dashed border-gray-300 bg-gray-50"}`}>
               {editingId === p.id ? (
                 <div className="space-y-3">
-                  <label className="block text-xs font-semibold text-gray-700">
+                  <div>
+                    <label htmlFor={`${fid}-1`} className="block text-xs font-semibold text-gray-700">
                     Prompt
-                    <textarea className={`${inputClass} mt-1`} rows={2} maxLength={MAX_LENGTH} value={draft} onChange={(e) => setDraft(e.target.value)} />
-                  </label>
+                    </label>
+                    <textarea id={`${fid}-1`} className={`${inputClass} mt-1`} rows={2} maxLength={MAX_LENGTH} value={draft} onChange={(e) => setDraft(e.target.value)} />
+                  </div>
                   <div className="flex gap-2">
                     <button onClick={() => saveEdit(p)} disabled={busy} className="px-4 py-2 rounded-xl bg-gray-900 text-white text-xs font-bold disabled:opacity-60">
                       Save
@@ -189,10 +192,12 @@ export default function PromptManager() {
 
       <form onSubmit={create} className="bg-white rounded-xl border border-gray-200 p-6 space-y-3">
         <h3 className="font-bold text-gray-900">Add a prompt</h3>
-        <label className="block text-xs font-semibold text-gray-700">
+        <div>
+          <label htmlFor={`${fid}-2`} className="block text-xs font-semibold text-gray-700">
           Prompt
-          <textarea className={`${inputClass} mt-1`} rows={2} maxLength={MAX_LENGTH} value={newText} onChange={(e) => setNewText(e.target.value)} />
-        </label>
+          </label>
+          <textarea id={`${fid}-2`} className={`${inputClass} mt-1`} rows={2} maxLength={MAX_LENGTH} value={newText} onChange={(e) => setNewText(e.target.value)} />
+        </div>
         <button type="submit" disabled={busy || !newText.trim()} className="px-5 py-2.5 rounded-xl bg-gray-900 text-white text-sm font-bold disabled:opacity-50">
           Add prompt
         </button>
