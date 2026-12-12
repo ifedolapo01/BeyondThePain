@@ -158,7 +158,7 @@ export default function CommentSection({ storyId }: { storyId: string }) {
             <p role="alert" className="text-center py-8 text-gray-600">Comments couldn&apos;t be loaded right now.</p>
           ) : comments.length === 0 ? (
             <div className="text-center py-12 bg-white rounded-3xl border border-dashed border-gray-200">
-              <p className="text-gray-400 font-medium">No comments yet. Be the first to offer support.</p>
+              <p className="text-gray-600 font-medium">No comments yet. Be the first to offer support.</p>
             </div>
           ) : (
             <AnimatePresence initial={false}>
@@ -175,7 +175,7 @@ export default function CommentSection({ storyId }: { storyId: string }) {
                       {comment.authorName}
                     </span>
                     {comment.createdAt && (
-                      <span className="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">
+                      <span className="text-[10px] uppercase tracking-wider text-gray-600 font-semibold">
                         {new Date(comment.createdAt.seconds * 1000).toLocaleDateString(undefined, { 
                           month: 'short', 
                           day: 'numeric',

@@ -80,6 +80,22 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    // ---------- story topics (admin-managed) ----------
+
+    match /topics/{topicId} {
+      function validTopicDoc(d) {
+        return d.keys().hasOnly(['name', 'description', 'order', 'active'])
+          && isText(d.name, 1, 80)
+          && optionalText(d, 'description', 300)
+          && d.order is int
+          && d.active is bool
+          && topicId.matches('^[a-z0-9]+(-[a-z0-9]+)*$');
+      }
+      allow read: if true; // topic names are public labels
+      allow create, update: if isAdmin() && validTopicDoc(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
     // ---------- moderation log (append-only) ----------
 
     match /moderationLog/{entryId} {
@@ -97,15 +113,29 @@ service cloud.firestore {
 
     match /stories/{storyId} {
 
+      function validTopic(d) {
+        let t = d.get('topic', null);
+        return t == null || (
+          t is string
+          && t.matches('^[a-z0-9]+(-[a-z0-9]+)*$')
+          && exists(/databases/$(database)/documents/topics/$(t))
+          && get(/databases/$(database)/documents/topics/$(t)).data.get('active', true) == true
+        );
+      }
+
       function validNewStory(d) {
         return d.keys().hasOnly([
-            'title', 'category', 'snippet', 'story', 'authorName', 'authorAge',
+            'title', 'contributorType', 'topic', 'summary', 'snippet', 'story', 'authorName', 'authorAge',
             'mediaUrls', 'videoUrl', 'status', 'createdAt', 'consentGiven'
           ])
-          && d.keys().hasAll(['title', 'category', 'snippet', 'story', 'status', 'createdAt', 'consentGiven'])
+          && d.keys().hasAll(['title', 'contributorType', 'snippet', 'story', 'status', 'createdAt', 'consentGiven'])
           && validSubmissionMeta(d)
           && isText(d.title, 1, 200)
-          && d.category in ['Patient', 'Caregiver', 'Observer']
+          // Keep in sync with CONTRIBUTOR_TYPES in src/lib/taxonomy.ts
+          && d.contributorType in ['warrior', 'parent', 'caregiver', 'family', 'friend-partner',
+                                   'classmate-teacher', 'healthcare', 'advocate', 'other']
+          && validTopic(d)
+          && optionalText(d, 'summary', 300)
           && isText(d.story, 1, 50000)
           && isText(d.snippet, 0, 400)
           && optionalText(d, 'authorName', 80)

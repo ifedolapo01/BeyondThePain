@@ -17,6 +17,21 @@ npm run dev
 
 Open <http://localhost:3000>. The Firebase web config lives in `src/lib/firebase.js` (these values are public by design; security comes from the rules below).
 
+### Local development against emulators (no real data)
+
+```bash
+npx firebase emulators:start --only firestore,auth --project demo-beyond-the-pain
+NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run dev
+```
+
+## Stories: perspectives and topics
+
+- Every new story records **who shared it** (`contributorType`: Sickle Cell Warrior, Parent or Guardian, Caregiver, Family Member, Friend or Partner, Classmate or Teacher, Healthcare Professional, Advocate, Other) and optionally a **topic**.
+- Older stories keep their original `category` (Patient / Caregiver / Observer). It is shown as Sickle Cell Warrior / Caregiver / Other Perspective, and admins can re-label any story in the admin desk (open a story → *Perspective & topic*).
+- **Topics** live in the `topics` collection and are managed in the admin desk → **Topics** tab (add the 11 suggested ones in one click, rename, reorder, turn on/off).
+- The stories page loads all published stories once and searches/filters/sorts in the browser. This is simple and makes search cover every story; past roughly 500 stories, move to server-side pagination.
+- Unfinished stories are saved as drafts in the contributor's own browser (no account needed).
+
 ## Content moderation model
 
 | Content | Who can create | Goes live |
