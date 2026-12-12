@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { collection, doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { collection, doc, serverTimestamp } from "firebase/firestore";
+import { submitWithTracking } from "@/lib/submissions";
+import SubmissionTrackingNote from "@/components/SubmissionTrackingNote";
 import { db } from "@/lib/firebase";
 import MediaUploader from "@/components/MediaUploader";
 import SubmissionConsent from "@/components/SubmissionConsent";
@@ -20,6 +22,7 @@ export default function ResourceForm() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [consent, setConsent] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [tracked, setTracked] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mediaFiles, setMediaFiles] = useState<{images: File[], video: File | null}>({ images: [], video: null });
@@ -48,7 +51,7 @@ export default function ResourceForm() {
       const newDocRef = doc(collection(db, "resources"));
       const { mediaUrls, videoUrl } = await uploadSubmissionMedia("resources", newDocRef.id, mediaFiles);
 
-      await setDoc(newDocRef, {
+      const tracked = await submitWithTracking("tip", newDocRef, {
         title: form.title.trim(),
         category: form.category,
         // Only positive hospital/provider recommendations are accepted from the public.
@@ -60,7 +63,8 @@ export default function ResourceForm() {
         status: STATUS.pending,
         consentGiven: true,
         createdAt: serverTimestamp(),
-      });
+      }, form.title.trim());
+      setTracked(tracked);
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
@@ -82,6 +86,7 @@ export default function ResourceForm() {
           Your tip has been received and is <strong>waiting for review</strong>. It will appear in
           community tips once a moderator has checked it.
         </p>
+        <SubmissionTrackingNote tracked={tracked} />
         <button
           onClick={() => {
             setForm(EMPTY_FORM);

@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { collection, doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { collection, doc, serverTimestamp } from "firebase/firestore";
+import { submitWithTracking } from "@/lib/submissions";
+import SubmissionTrackingNote from "@/components/SubmissionTrackingNote";
 import { db } from "@/lib/firebase";
 import MediaUploader from "@/components/MediaUploader";
 import SubmissionConsent from "@/components/SubmissionConsent";
@@ -41,6 +43,7 @@ export default function StoryForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mediaFiles, setMediaFiles] = useState<{ images: File[]; video: File | null }>({ images: [], video: null });
+  const [tracked, setTracked] = useState(false);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [prompts, setPrompts] = useState<Prompt[]>([]);
   const searchParams = useSearchParams();
@@ -155,7 +158,7 @@ export default function StoryForm() {
       const newDocRef = doc(collection(db, "stories"));
       const { mediaUrls, videoUrl } = await uploadSubmissionMedia("stories", newDocRef.id, mediaFiles);
 
-      await setDoc(newDocRef, {
+      const tracked = await submitWithTracking("story", newDocRef, {
         title: form.title.trim(),
         contributorType: form.contributorType,
         topic: form.topic || null,
@@ -170,7 +173,8 @@ export default function StoryForm() {
         status: STATUS.pending,
         consentGiven: true,
         createdAt: serverTimestamp(),
-      });
+      }, form.title.trim());
+      setTracked(tracked);
       try {
         localStorage.removeItem(DRAFT_KEY);
       } catch {}
@@ -192,7 +196,8 @@ export default function StoryForm() {
           Your story has been received and is <strong>waiting for review</strong>. It will appear on the
           site once a moderator has read and approved it.
         </p>
-        <p className="text-gray-700 mb-6">Your voice matters here.</p>
+        <p className="text-gray-700 mb-3">Your voice matters here.</p>
+        <SubmissionTrackingNote tracked={tracked} />
         <button
           onClick={() => {
             setForm(EMPTY_FORM);

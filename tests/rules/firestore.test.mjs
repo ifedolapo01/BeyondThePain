@@ -482,6 +482,95 @@ describe("resource suggestions", () => {
   });
 });
 
+describe("my submissions (private ownership)", () => {
+  const NEW_ID = "NewStoryIdAbcdefghij";
+  const submitStory = (db, uid = "visitor1", id = NEW_ID, overrides = {}) => {
+    const b = writeBatch(db);
+    b.set(doc(db, `stories/${id}`), validStory());
+    b.set(doc(db, `stories/${id}/private/owner`), { uid, status: "pending", ...overrides.owner });
+    b.set(doc(db, `users/${uid}/submissions/story_${id}`), { kind: "story", targetId: id, title: "My story", createdAt: serverTimestamp(), ...overrides.entry });
+    return b.commit();
+  };
+  it("a visitor can submit a story with a private owner record and list entry", async () => {
+    await assertSucceeds(submitStory(visitor()));
+    await assertSucceeds(getDoc(doc(visitor(), `stories/${NEW_ID}/private/owner`)));
+    await assertSucceeds(getDocs(collection(visitor(), "users/visitor1/submissions")));
+  });
+  it("the sender still can't read their unpublished story (moderator notes stay private)", async () => {
+    await assertSucceeds(submitStory(visitor()));
+    await assertFails(getDoc(doc(visitor(), `stories/${NEW_ID}`)));
+  });
+  it("others can't read the owner record or the list", async () => {
+    await assertSucceeds(submitStory(visitor()));
+    await assertFails(getDoc(doc(visitor("other"), `stories/${NEW_ID}/private/owner`)));
+    await assertFails(getDoc(doc(anon(), `stories/${NEW_ID}/private/owner`)));
+    await assertFails(getDocs(collection(visitor("other"), "users/visitor1/submissions")));
+  });
+  it("can't claim an existing story", async () => {
+    await assertFails(setDoc(doc(visitor(), "stories/pending/private/owner"), { uid: "visitor1", status: "pending" }));
+    await assertFails(setDoc(doc(visitor(), "stories/published/private/owner"), { uid: "visitor1", status: "pending" }));
+  });
+  it("can't create an owner record for someone else or with a status", async () => {
+    await assertFails(submitStory(visitor(), "visitor1", NEW_ID, { owner: { uid: "other" } }));
+    await assertFails(submitStory(visitor(), "visitor1", NEW_ID, { owner: { status: "published" } }));
+  });
+  it("list entries must point at a submission the visitor owns", async () => {
+    await assertFails(setDoc(doc(visitor(), "users/visitor1/submissions/story_AbCdEfGhIjKlMnOpQrSt"), { kind: "story", targetId: "AbCdEfGhIjKlMnOpQrSt", title: "x", createdAt: serverTimestamp() }));
+    await assertFails(submitStory(visitor(), "visitor1", NEW_ID, { entry: { kind: "tip" } }));
+  });
+  it("only admins update the status, and only the status", async () => {
+    await assertSucceeds(submitStory(visitor()));
+    await assertFails(updateDoc(doc(visitor(), `stories/${NEW_ID}/private/owner`), { status: "published" }));
+    await assertSucceeds(updateDoc(doc(admin(), `stories/${NEW_ID}/private/owner`), { status: "published" }));
+    await assertFails(updateDoc(doc(admin(), `stories/${NEW_ID}/private/owner`), { uid: "x" }));
+    await assertFails(deleteDoc(doc(visitor(), `stories/${NEW_ID}/private/owner`)));
+  });
+  it("works for tips and suggestions", async () => {
+    const db = visitor();
+    const b = writeBatch(db);
+    b.set(doc(db, "resources/TipIdAbcdefghijklmno"), validResource());
+    b.set(doc(db, "resources/TipIdAbcdefghijklmno/private/owner"), { uid: "visitor1", status: "pending" });
+    b.set(doc(db, "users/visitor1/submissions/tip_TipIdAbcdefghijklmno"), { kind: "tip", targetId: "TipIdAbcdefghijklmno", title: "Tip", createdAt: serverTimestamp() });
+    await assertSucceeds(b.commit());
+    const c = writeBatch(db);
+    c.set(doc(db, "resourceSuggestions/SugIdAbcdefghijklmno"), validSuggestion());
+    c.set(doc(db, "resourceSuggestions/SugIdAbcdefghijklmno/private/owner"), { uid: "visitor1", status: "pending" });
+    c.set(doc(db, "users/visitor1/submissions/suggestion_SugIdAbcdefghijklmno"), { kind: "suggestion", targetId: "SugIdAbcdefghijklmno", title: "S", createdAt: serverTimestamp() });
+    await assertSucceeds(c.commit());
+    await assertSucceeds(updateDoc(doc(admin(), "resourceSuggestions/SugIdAbcdefghijklmno/private/owner"), { status: "accepted" }));
+    await assertFails(updateDoc(doc(admin(), "resourceSuggestions/SugIdAbcdefghijklmno/private/owner"), { status: "published" }));
+  });
+});
+
+describe("reports", () => {
+  const report = (o = {}) => ({ targetPath: "stories/published", reason: "personal-info", details: "Has a full name", status: "open", createdAt: serverTimestamp(), ...o });
+  it("anyone can report a published story or comment", async () => {
+    await assertSucceeds(setDoc(doc(collection(anon(), "reports")), report()));
+    await assertSucceeds(setDoc(doc(collection(anon(), "reports")), report({ targetPath: "stories/published/comments/c1", details: null })));
+  });
+  it("can't report hidden content, invalid paths or reasons", async () => {
+    await assertFails(setDoc(doc(collection(anon(), "reports")), report({ targetPath: "stories/pending" })));
+    await assertFails(setDoc(doc(collection(anon(), "reports")), report({ targetPath: "stories/published/comments/c2" })));
+    await assertFails(setDoc(doc(collection(anon(), "reports")), report({ targetPath: "stories/nope" })));
+    await assertFails(setDoc(doc(collection(anon(), "reports")), report({ targetPath: "admins/admin1" })));
+    await assertFails(setDoc(doc(collection(anon(), "reports")), report({ reason: "dislike" })));
+    await assertFails(setDoc(doc(collection(anon(), "reports")), report({ status: "resolved" })));
+  });
+  it("only admins read and resolve reports", async () => {
+    const ref = doc(collection(anon(), "reports"));
+    await assertSucceeds(setDoc(ref, report()));
+    await assertFails(getDocs(collection(anon(), "reports")));
+    await assertSucceeds(getDocs(collection(admin(), "reports")));
+    await assertSucceeds(updateDoc(doc(admin(), ref.path), { status: "resolved", reviewedAt: serverTimestamp(), reviewedBy: "admin1" }));
+    await assertFails(updateDoc(doc(admin(), ref.path), { details: "x" }));
+  });
+  it("admins can log edits and report decisions", async () => {
+    for (const action of ["edit", "resolve", "dismiss"]) {
+      await assertSucceeds(setDoc(doc(collection(admin(), "moderationLog")), { action, targetPath: "stories/published", reason: null, adminUid: "admin1", at: serverTimestamp() }));
+    }
+  });
+});
+
 describe("topics", () => {
   const topic = { name: "New topic", description: "d", order: 3, active: true };
   it("anyone can read topics", async () => {
