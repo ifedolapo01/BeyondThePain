@@ -3,16 +3,22 @@ import { Inter } from 'next/font/google';
 import './globals.css';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import MotionProvider from '@/components/MotionProvider';
+import { SITE } from '@/lib/site';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 
+const DESCRIPTION =
+  'A community for sickle cell warriors and everyone touched by sickle cell to share stories, find resources and feel understood.';
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE.url),
   title: 'Beyond the Pain',
-  description: 'A platform to share your experiences, emotionally and mentally.',
-  keywords: ['beyond the pain', 'mental health', 'emotional support', 'stories', 'experiences'],
+  description: DESCRIPTION,
+  keywords: ['beyond the pain', 'sickle cell', 'sickle cell disease', 'sickle cell warrior', 'caregivers', 'stories', 'community'],
   openGraph: {
     title: 'Beyond the Pain',
-    description: 'A platform to share your experiences, emotionally and mentally.',
+    description: DESCRIPTION,
     url: 'https://beyondthepain.vercel.app',
     siteName: 'Beyond the Pain',
     images: [
@@ -28,7 +34,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'Beyond the Pain',
-    description: 'A platform to share your experiences, emotionally and mentally.',
+    description: DESCRIPTION,
     images: ['/logo.png'],
   },
   icons: {
@@ -65,11 +71,19 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground" suppressHydrationWarning>
-        <Navbar />
-        <main className="flex-grow pt-28 pb-16">
-          {children}
-        </main>
-        <Footer />
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-white focus:text-gray-900 focus:shadow-lg focus:ring-2 focus:ring-accent"
+        >
+          Skip to content
+        </a>
+        <MotionProvider>
+          <Navbar />
+          <main id="main-content" tabIndex={-1} className="flex-grow pt-28 pb-16 focus:outline-none">
+            {children}
+          </main>
+          <Footer />
+        </MotionProvider>
       </body>
     </html>
   );

@@ -84,7 +84,7 @@ export default function ImpactDashboard() {
           <span className="text-sm font-semibold uppercase tracking-wider text-gray-500">
             {stats.totalStories === 1 ? 'Story Shared' : 'Stories Shared'}
           </span>
-          <p className="text-xs text-gray-400 mt-2 max-w-[150px]">Each journey shared lighting the path for others.</p>
+          <p className="text-xs text-gray-600 mt-2 max-w-[150px]">Each journey shared lighting the path for others.</p>
         </motion.div>
 
         <motion.div variants={item} className="flex flex-col items-center">
@@ -92,7 +92,7 @@ export default function ImpactDashboard() {
           <span className="text-sm font-semibold uppercase tracking-wider text-gray-500">
             {stats.totalInsights === 1 ? 'Insight' : 'Insights'}
           </span>
-          <p className="text-xs text-gray-400 mt-2 max-w-[150px]">Practical advice and community resources.</p>
+          <p className="text-xs text-gray-600 mt-2 max-w-[150px]">Practical advice and community resources.</p>
         </motion.div>
         
         <motion.div variants={item} className="flex flex-col items-center">
@@ -100,7 +100,7 @@ export default function ImpactDashboard() {
           <span className="text-sm font-semibold uppercase tracking-wider text-gray-500">
             {stats.totalSupport === 1 ? 'Act of Support' : 'Acts of Support'}
           </span>
-          <p className="text-xs text-gray-400 mt-2 max-w-[150px]">Hearts touched and strength shared together.</p>
+          <p className="text-xs text-gray-600 mt-2 max-w-[150px]">Hearts touched and strength shared together.</p>
         </motion.div>
       </div>
     </motion.div>

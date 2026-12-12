@@ -1,0 +1,108 @@
+import {
+  collection,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  where,
+  type DocumentData,
+  type QueryDocumentSnapshot,
+} from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { STATUS } from "@/lib/moderation";
+import { contributorTypeOf, legacyCategoryFor, readingMinutes, type ContributorTypeId, type Topic } from "@/lib/taxonomy";
+
+/** A published story as the public site uses it (never includes private or moderation fields). */
+export interface StorySummary {
+  id: string;
+  title: string;
+  excerpt: string;
+  contributorType: ContributorTypeId;
+  topic: string | null;
+  authorName: string;
+  authorAge: string | null;
+  createdAtMs: number | null;
+  readingMinutes: number;
+  reactionTotal: number;
+  hasImages: boolean;
+  hasVideo: boolean;
+}
+
+export function toStorySummary(snap: QueryDocumentSnapshot<DocumentData>): StorySummary {
+  const d = snap.data();
+  const story = typeof d.story === "string" ? d.story : "";
+  return {
+    id: snap.id,
+    title: d.title ?? "Untitled",
+    excerpt: d.summary || d.snippet || "",
+    contributorType: contributorTypeOf(d),
+    topic: d.topic ?? null,
+    authorName: d.authorName || "Anonymous",
+    authorAge: d.authorAge && d.authorAge !== "Prefer not to say" ? d.authorAge : null,
+    createdAtMs: d.createdAt?.toMillis ? d.createdAt.toMillis() : null,
+    readingMinutes: readingMinutes(story),
+    reactionTotal: (d.empathyCount || 0) + (d.strengthCount || 0),
+    hasImages: Array.isArray(d.mediaUrls) && d.mediaUrls.length > 0,
+    hasVideo: Boolean(d.videoUrl),
+  };
+}
+
+/**
+ * All published stories, newest first.
+ *
+ * Search, filtering and sorting happen in the browser on this list, so search covers
+ * every story rather than just the current page. That is fine at the community's
+ * current size; beyond roughly 500 stories, move to server-side pagination.
+ */
+export async function fetchPublishedStories(): Promise<StorySummary[]> {
+  const q = query(collection(db, "stories"), where("status", "==", STATUS.published), orderBy("createdAt", "desc"));
+  const snap = await getDocs(q);
+  return snap.docs.map(toStorySummary);
+}
+
+/** Up to `count` other published stories on the same topic, falling back to the same perspective. */
+export async function fetchRelatedStories(
+  current: { id: string; topic: string | null; contributorType: ContributorTypeId },
+  count = 3
+): Promise<StorySummary[]> {
+  const published = collection(db, "stories");
+  const results = new Map<string, StorySummary>();
+
+  const add = async (field: string, value: string) => {
+    if (results.size >= count) return;
+    // Equality-only queries: served by single-field indexes, no composite index required.
+    const snap = await getDocs(
+      query(published, where("status", "==", STATUS.published), where(field, "==", value), limit(count + 1))
+    );
+    for (const docSnap of snap.docs) {
+      if (docSnap.id !== current.id && results.size < count) results.set(docSnap.id, toStorySummary(docSnap));
+    }
+  };
+
+  if (current.topic) await add("topic", current.topic);
+  await add("contributorType", current.contributorType);
+  const legacyCategory = legacyCategoryFor(current.contributorType);
+  if (legacyCategory) await add("category", legacyCategory); // older stories
+
+  return [...results.values()];
+}
+
+export async function fetchTopics({ activeOnly }: { activeOnly: boolean }): Promise<Topic[]> {
+  const snap = await getDocs(collection(db, "topics"));
+  const topics = snap.docs.map((d) => {
+    const data = d.data();
+    return {
+      id: d.id,
+      name: data.name ?? d.id,
+      description: data.description ?? "",
+      order: typeof data.order === "number" ? data.order : 999,
+      active: data.active !== false,
+    } satisfies Topic;
+  });
+  return topics.filter((t) => !activeOnly || t.active).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+}
+
+export function formatDate(ms: number | null): string | null {
+  if (!ms) return null;
+  return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}

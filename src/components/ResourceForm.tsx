@@ -113,7 +113,7 @@ export default function ResourceForm() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div>
           <label htmlFor="authorName" className="block text-sm font-medium text-gray-700 mb-1">
-            Name <span className="text-gray-400 font-normal">(Optional)</span>
+            Name <span className="text-gray-600 font-normal">(Optional)</span>
           </label>
           <input
             id="authorName"
