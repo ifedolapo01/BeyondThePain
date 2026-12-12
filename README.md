@@ -43,6 +43,15 @@ NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run dev
 - Not included, on purpose: leaderboards, streaks and per-contributor milestones (contributors are anonymous, and the site avoids competitive mechanics).
 - Known limit: someone scripting many anonymous accounts could react once per account. Firebase App Check would close that gap later.
 
+### Encouragement wall
+
+- `/encouragement` shows short notes (10–500 characters) of hope, kindness and lessons learned. Anyone can leave one, with an optional name and perspective; no account is needed.
+- Notes are **pre-moderated** like stories and tips: they're `pending` until an admin approves them in the admin desk → **Encouragement**. Admins can approve, reject (with a private reason) or later remove a note, but the rules don't let anyone change a note's words. Every decision goes in the moderation log.
+- Senders can follow their note on **My submissions**, and readers can **report** a published note; reports appear in the admin desk → **Reports**.
+- The page is rendered on the server on every request (like story pages), so an approval or removal shows on the next view. There are no likes, counts or rankings on notes, on purpose.
+- Each story ends with a quiet line pointing to the wall and to emotional-support resources. Stories never get forced upbeat messages: some experiences don't end happily.
+- Scale: the wall loads up to 500 notes and sorts them on the server, so no composite index is needed. Add paging if it grows beyond that.
+
 ## Resource centre
 
 `/resources` has two clearly separated areas:
@@ -144,6 +153,11 @@ Public pages now only show content whose `status` is `published`, and existing c
 
 1. Deploy the rules with the code: `npx firebase deploy --only firestore:rules --project beyond-the-pain` (adds `reports`, submission ownership and `users/{uid}/submissions`; no new indexes).
 2. Anonymous sign-in must stay enabled. It's also used for "My submissions" now.
+
+## Deploying the encouragement wall
+
+1. Deploy the rules with the code: `npx firebase deploy --only firestore:rules --project beyond-the-pain` (adds the `encouragement` collection, lets notes appear on "My submissions" and lets readers report notes; no new indexes).
+2. Until the rules are deployed, the wall shows "We couldn't load the encouragement wall" and sending a note fails, so deploy them as soon as the code is live.
 
 ## Photo and video uploads (Vercel Blob)
 

@@ -138,6 +138,9 @@ beforeEach(async () => {
     await setDoc(doc(db, "library/lib1"), { ...validLibrary(), createdAt: new Date(), updatedAt: new Date() });
     await setDoc(doc(db, "library/lib2"), { ...validLibrary({ status: "archived" }), createdAt: new Date(), updatedAt: new Date() });
     await setDoc(doc(db, "resourceSuggestions/s1"), { ...validSuggestion(), createdAt: new Date() });
+    await setDoc(doc(db, "encouragement/n1"), { message: "You are not alone in this.", status: "published", consentGiven: true, createdAt: new Date() });
+    await setDoc(doc(db, "encouragement/n2"), { message: "Waiting for review here.", status: "pending", consentGiven: true, createdAt: new Date() });
+    await setDoc(doc(db, "encouragement/n3"), { message: "Removed note text here.", status: "archived", moderationReason: "x", consentGiven: true, createdAt: new Date() });
   });
 });
 
@@ -633,5 +636,81 @@ describe("admins", () => {
     await assertFails(setDoc(doc(db, "moderationLog/forged"), entry));
     await assertSucceeds(setDoc(doc(db, "moderationLog/real"), { ...entry, adminUid: "admin1" }));
     await assertFails(updateDoc(doc(db, "moderationLog/real"), { reason: "changed" }));
+  });
+});
+
+describe("encouragement wall", () => {
+  const NOTE_ID = "NoteIdAbcdefghijklmn";
+  const note = (o = {}) => ({ message: "Keep going. Hard days end.", authorName: "Ade", contributorType: "parent", status: "pending", consentGiven: true, createdAt: serverTimestamp(), ...o });
+  const moderation = (o = {}) => ({ status: "published", moderationReason: null, moderatedAt: serverTimestamp(), moderatedBy: "admin1", ...o });
+
+  it("anyone can send a pending note, with or without a name or perspective", async () => {
+    await assertSucceeds(setDoc(doc(collection(anon(), "encouragement")), note()));
+    await assertSucceeds(setDoc(doc(collection(anon(), "encouragement")), { message: "Thinking of you all.", status: "pending", consentGiven: true, createdAt: serverTimestamp() }));
+  });
+  it("rejects notes that skip review, consent, or the length and field limits", async () => {
+    const db = anon();
+    await assertFails(setDoc(doc(collection(db, "encouragement")), note({ status: "published" })));
+    await assertFails(setDoc(doc(collection(db, "encouragement")), note({ consentGiven: false })));
+    await assertFails(setDoc(doc(collection(db, "encouragement")), note({ message: "Hi" })));
+    await assertFails(setDoc(doc(collection(db, "encouragement")), note({ message: "x".repeat(501) })));
+    await assertFails(setDoc(doc(collection(db, "encouragement")), note({ contributorType: "celebrity" })));
+    await assertFails(setDoc(doc(collection(db, "encouragement")), note({ authorName: "x".repeat(81) })));
+    await assertFails(setDoc(doc(collection(db, "encouragement")), note({ featured: true })));
+    await assertFails(setDoc(doc(collection(db, "encouragement")), note({ createdAt: new Date(2020, 1, 1) })));
+  });
+  it("the public sees only published notes", async () => {
+    await assertSucceeds(getDoc(doc(anon(), "encouragement/n1")));
+    await assertFails(getDoc(doc(anon(), "encouragement/n2")));
+    await assertFails(getDoc(doc(anon(), "encouragement/n3")));
+    await assertSucceeds(getDocs(query(collection(anon(), "encouragement"), where("status", "==", "published"))));
+    await assertFails(getDocs(collection(anon(), "encouragement")));
+    await assertSucceeds(getDocs(collection(admin(), "encouragement")));
+  });
+  it("visitors can't edit or delete notes, even published ones", async () => {
+    await assertFails(updateDoc(doc(visitor(), "encouragement/n1"), { message: "changed" }));
+    await assertFails(updateDoc(doc(visitor(), "encouragement/n2"), { status: "published" }));
+    await assertFails(deleteDoc(doc(visitor(), "encouragement/n1")));
+  });
+  it("admins can approve, reject and archive, but not rewrite a note", async () => {
+    await assertSucceeds(updateDoc(doc(admin(), "encouragement/n2"), moderation()));
+    await assertSucceeds(updateDoc(doc(admin(), "encouragement/n1"), moderation({ status: "archived", moderationReason: "Contains a full name" })));
+    await assertFails(updateDoc(doc(admin(), "encouragement/n2"), { ...moderation(), message: "Edited by admin" }));
+    await assertFails(updateDoc(doc(admin(), "encouragement/n2"), moderation({ status: "featured" })));
+    await assertFails(updateDoc(doc(admin(), "encouragement/n2"), moderation({ moderatedBy: "someone-else" })));
+    await assertFails(updateDoc(doc(user(), "encouragement/n2"), moderation({ moderatedBy: "someone" })));
+  });
+  it("a visitor can track their note on My submissions, privately", async () => {
+    const db = visitor();
+    const b = writeBatch(db);
+    b.set(doc(db, `encouragement/${NOTE_ID}`), note());
+    b.set(doc(db, `encouragement/${NOTE_ID}/private/owner`), { uid: "visitor1", status: "pending" });
+    b.set(doc(db, `users/visitor1/submissions/encouragement_${NOTE_ID}`), { kind: "encouragement", targetId: NOTE_ID, title: "Keep going.", createdAt: serverTimestamp() });
+    await assertSucceeds(b.commit());
+    await assertSucceeds(getDoc(doc(db, `encouragement/${NOTE_ID}/private/owner`)));
+    await assertFails(getDoc(doc(visitor("other"), `encouragement/${NOTE_ID}/private/owner`)));
+    await assertFails(getDoc(doc(db, `encouragement/${NOTE_ID}`))); // still pending: the note itself stays private
+    await assertSucceeds(updateDoc(doc(admin(), `encouragement/${NOTE_ID}/private/owner`), { status: "published" }));
+  });
+  it("nobody can claim someone else's existing note", async () => {
+    const db = visitor("thief");
+    const b = writeBatch(db);
+    b.set(doc(db, "encouragement/n2/private/owner"), { uid: "thief", status: "pending" });
+    b.set(doc(db, "users/thief/submissions/encouragement_n2"), { kind: "encouragement", targetId: "n2", title: "x", createdAt: serverTimestamp() });
+    await assertFails(b.commit());
+  });
+  it("published notes can be reported; hidden ones can't", async () => {
+    const report = (targetPath) => ({ targetPath, reason: "harmful", details: null, status: "open", createdAt: serverTimestamp() });
+    await assertSucceeds(setDoc(doc(collection(anon(), "reports")), report("encouragement/n1")));
+    await assertFails(setDoc(doc(collection(anon(), "reports")), report("encouragement/n2")));
+    await assertFails(setDoc(doc(collection(anon(), "reports")), report("encouragement/n3")));
+    await assertFails(setDoc(doc(collection(anon(), "reports")), report("encouragement/n1/private/owner")));
+  });
+  it("an admin archiving a reported note uses the moderation fields", async () => {
+    const db = admin();
+    const b = writeBatch(db);
+    b.update(doc(db, "encouragement/n1"), { status: "archived", moderationReason: "Reported: contains a phone number", moderatedAt: serverTimestamp(), moderatedBy: "admin1" });
+    b.set(doc(collection(db, "moderationLog")), { action: "archive", targetPath: "encouragement/n1", reason: "Reported", adminUid: "admin1", at: serverTimestamp() });
+    await assertSucceeds(b.commit());
   });
 });

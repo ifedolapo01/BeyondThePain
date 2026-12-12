@@ -154,7 +154,8 @@ service cloud.firestore {
           // Must point at a submission this visitor owns (written in the same batch).
           && ((d.kind == 'story' && ownerAfter('stories', d.targetId))
               || (d.kind == 'tip' && ownerAfter('resources', d.targetId))
-              || (d.kind == 'suggestion' && ownerAfter('resourceSuggestions', d.targetId)));
+              || (d.kind == 'suggestion' && ownerAfter('resourceSuggestions', d.targetId))
+              || (d.kind == 'encouragement' && ownerAfter('encouragement', d.targetId)));
       }
       allow read, delete: if signedIn() && request.auth.uid == uid;
       allow create: if signedIn() && request.auth.uid == uid && validSubmissionEntry(request.resource.data);
@@ -278,7 +279,7 @@ service cloud.firestore {
         return d.keys().hasOnly(['targetPath', 'reason', 'details', 'status', 'createdAt'])
           && d.keys().hasAll(['targetPath', 'reason', 'status', 'createdAt'])
           && d.targetPath is string
-          && d.targetPath.matches('^stories/[A-Za-z0-9]{1,40}(/comments/[A-Za-z0-9]{1,40})?$')
+          && d.targetPath.matches('^(stories/[A-Za-z0-9]{1,40}(/comments/[A-Za-z0-9]{1,40})?|encouragement/[A-Za-z0-9]{1,40})$')
           && d.reason in ['personal-info', 'harmful', 'medical', 'spam', 'other']
           && optionalText(d, 'details', 500)
           && d.status == 'open'
@@ -496,6 +497,49 @@ service cloud.firestore {
         allow get: if isAdmin() || (docId == 'owner' && ownsRecord(resource));
         allow create: if docId == 'owner'
           && validOwnerCreate(/databases/$(database)/documents/resources/$(resourceId));
+        allow update: if docId == 'owner'
+          && validOwnerStatusUpdate(['pending', 'published', 'rejected', 'archived']);
+        allow list, delete: if false;
+      }
+    }
+  
+    // ---------- encouragement wall ----------
+    // Short notes of encouragement from anyone. Pre-moderated like stories and tips:
+    // nothing is public until an admin approves it.
+
+    match /encouragement/{noteId} {
+      function validNewNote(d) {
+        return d.keys().hasOnly(['message', 'authorName', 'contributorType', 'status', 'createdAt', 'consentGiven'])
+          && d.keys().hasAll(['message', 'status', 'createdAt', 'consentGiven'])
+          && validSubmissionMeta(d)
+          && isText(d.message, 10, 500)
+          && optionalText(d, 'authorName', 80)
+          // Keep in sync with CONTRIBUTOR_TYPES in src/lib/taxonomy.ts
+          && (d.get('contributorType', null) == null
+              || d.contributorType in ['warrior', 'parent', 'caregiver', 'family', 'friend-partner',
+                                       'classmate-teacher', 'healthcare', 'advocate', 'other']);
+      }
+
+      // Admins may change only moderation fields; the note's words and author stay as sent.
+      function validModeration(d) {
+        return d.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'moderationReason', 'moderatedAt', 'moderatedBy'])
+          && d.status in ['pending', 'published', 'rejected', 'archived']
+          && d.moderatedBy == request.auth.uid
+          && d.moderatedAt == request.time
+          && optionalText(d, 'moderationReason', 2000);
+      }
+
+      allow get: if resource.data.status == 'published' || isAdmin();
+      allow list: if resource.data.status == 'published' || isAdmin();
+      allow create: if validNewNote(request.resource.data);
+      allow update: if isAdmin() && validModeration(request.resource.data);
+      allow delete: if isAdmin();
+
+      match /private/{docId} {
+        allow get: if isAdmin() || (docId == 'owner' && ownsRecord(resource));
+        allow create: if docId == 'owner'
+          && validOwnerCreate(/databases/$(database)/documents/encouragement/$(noteId));
         allow update: if docId == 'owner'
           && validOwnerStatusUpdate(['pending', 'published', 'rejected', 'archived']);
         allow list, delete: if false;

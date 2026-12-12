@@ -28,14 +28,15 @@ import PromptManager from '@/components/admin/PromptManager';
 import LibraryManager from '@/components/admin/LibraryManager';
 import { syncOwnerStatus } from '@/lib/submissions';
 import ReportsQueue from '@/components/admin/ReportsQueue';
+import EncouragementQueue from '@/components/admin/EncouragementQueue';
 import ModerationLogView from '@/components/admin/ModerationLogView';
 import AdminInsights from '@/components/admin/AdminInsights';
 import AdminNav, { SECTION_INFO, Segmented, useAdminCounts, type AdminSection } from '@/components/admin/AdminNav';
 import ContentEditor from '@/components/admin/ContentEditor';
 
-type Tab = 'stories' | 'resources' | 'comments' | 'topics' | 'prompts' | 'library' | 'reports' | 'log' | 'insights';
+type Tab = 'stories' | 'resources' | 'encouragement' | 'comments' | 'topics' | 'prompts' | 'library' | 'reports' | 'log' | 'insights';
 /** Tabs that manage their own data instead of the moderation queue. */
-const MANAGER_TABS: Tab[] = ['reports', 'library', 'topics', 'prompts', 'log', 'insights'];
+const MANAGER_TABS: Tab[] = ['encouragement', 'reports', 'library', 'topics', 'prompts', 'log', 'insights'];
 type ViewMode = 'pending' | 'active' | 'archived';
 type ModerationAction = 'approve' | 'reject' | 'archive';
 type AdminState = 'checking' | 'admin' | 'not-admin';
@@ -633,6 +634,8 @@ export default function AdminDashboard() {
 
           {section === 'reports' ? (
             <ReportsQueue onChanged={() => setOverviewKey((k) => k + 1)} />
+          ) : section === 'encouragement' ? (
+            <EncouragementQueue onChanged={() => setOverviewKey((k) => k + 1)} />
           ) : section === 'log' ? (
             <ModerationLogView />
           ) : section === 'insights' ? (

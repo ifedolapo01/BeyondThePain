@@ -68,6 +68,9 @@ export default function SubmitPage() {
         <p className="text-sm text-gray-600 mt-3">
           Already sent something? <Link href="/my-submissions" className="font-semibold underline">Check its progress</Link>.
         </p>
+        <p className="text-sm text-gray-600 mt-1">
+          Just want to send a few kind words? <Link href="/encouragement#leave-a-note" className="font-semibold underline">Leave a note on the encouragement wall</Link>.
+        </p>
       </div>
 
       <Suspense fallback={<div className="flex justify-center py-20"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-accent"></div></div>}>
