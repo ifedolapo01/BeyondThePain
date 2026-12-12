@@ -42,6 +42,19 @@ NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run dev
 - Not included, on purpose: leaderboards, streaks and per-contributor milestones (contributors are anonymous, and the site avoids competitive mechanics).
 - Known limit: someone scripting many anonymous accounts could react once per account. Firebase App Check would close that gap later.
 
+## Resource centre
+
+`/resources` has two clearly separated areas:
+
+- **Resource library** (`library` collection): curated by admins in the admin desk → **Library** tab.
+  - Every entry has a title, description, category (the 10 from the brief), one or more audiences, a type, a named source and an `https://` link. Publication and last-reviewed dates are optional.
+  - Each entry is labelled as *General education*, *Professional medical guidance* or *Support service*. The rules require a last-reviewed date on medical guidance.
+  - Readers can search and filter by category, audience and type. They also get featured entries, a detail page (`/resources/{id}`) with related resources, and bookmarks.
+  - Entries are archived, not deleted. Feature, archive and restore actions are logged in `moderationLog`.
+- **Community tips** (`resources` collection, `/resources?view=tips`): personal experience from members, moderated as before and labelled "Personal experience".
+- **Suggestions**: anyone can suggest a library resource at `/submit?type=suggest`. Suggestions go to a private `resourceSuggestions` queue and never publish themselves. An admin either declines a suggestion or uses it to start an entry they write and check themselves.
+- The library starts empty, and no resources are pre-loaded. Add entries from sources you have checked.
+
 ## Content moderation model
 
 | Content | Who can create | Goes live |
@@ -100,6 +113,11 @@ Public pages now only show content whose `status` is `published`, and existing c
 1. Firebase console → **Authentication** → **Sign-in method** → enable **Anonymous**. Without it, reacting and saving show a friendly "not available" message.
 2. Deploy the rules and indexes together with the code: `npx firebase deploy --only firestore:rules,firestore:indexes` (adds the featured-stories index).
 3. In the admin desk → **Prompts**, add the suggested prompts (or your own). The homepage prompt card stays hidden until at least one is active.
+
+## Deploying the Phase 3 changes
+
+1. Deploy the rules with the code: `npx firebase deploy --only firestore:rules --project beyond-the-pain` (adds `library` and `resourceSuggestions`; no new indexes).
+2. In the admin desk → **Library**, add your first resources.
 
 ## Photo and video uploads (Vercel Blob)
 

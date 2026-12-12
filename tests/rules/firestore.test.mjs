@@ -75,6 +75,37 @@ const validResource = (overrides = {}) => ({
   ...overrides,
 });
 
+const validLibrary = (overrides = {}) => ({
+  title: "Understanding sickle cell",
+  description: "An introduction from a national organisation.",
+  category: "understanding",
+  audiences: ["warriors", "everyone"],
+  type: "guide",
+  nature: "education",
+  source: "Example Society",
+  url: "https://example.org/guide",
+  publishedOn: "2025-03-01",
+  lastReviewedOn: null,
+  featured: false,
+  status: "published",
+  createdAt: serverTimestamp(),
+  updatedAt: serverTimestamp(),
+  ...overrides,
+});
+
+const validSuggestion = (overrides = {}) => ({
+  title: "A helpful leaflet",
+  url: "https://example.org/leaflet",
+  source: "Example clinic",
+  category: "schools",
+  note: "Helped my child's teacher understand.",
+  authorName: null,
+  status: "pending",
+  consentGiven: true,
+  createdAt: serverTimestamp(),
+  ...overrides,
+});
+
 before(async () => {
   env = await initializeTestEnvironment({
     projectId: PROJECT_ID,
@@ -104,6 +135,9 @@ beforeEach(async () => {
     await setDoc(doc(db, "stories/published/comments/c2"), { content: "bad", status: "archived", createdAt: new Date() });
     await setDoc(doc(db, "resources/r1"), { title: "R", status: "published", createdAt: new Date() });
     await setDoc(doc(db, "resources/r2"), { title: "R2", status: "pending", createdAt: new Date() });
+    await setDoc(doc(db, "library/lib1"), { ...validLibrary(), createdAt: new Date(), updatedAt: new Date() });
+    await setDoc(doc(db, "library/lib2"), { ...validLibrary({ status: "archived" }), createdAt: new Date(), updatedAt: new Date() });
+    await setDoc(doc(db, "resourceSuggestions/s1"), { ...validSuggestion(), createdAt: new Date() });
   });
 });
 
@@ -376,6 +410,75 @@ describe("resource submissions", () => {
   });
   it("blocks the public from editing resources", async () => {
     await assertFails(updateDoc(doc(anon(), "resources/r1"), { title: "changed" }));
+  });
+});
+
+describe("resource library", () => {
+  it("the public can read published entries and list them by status", async () => {
+    await assertSucceeds(getDoc(doc(anon(), "library/lib1")));
+    await assertSucceeds(getDocs(query(collection(anon(), "library"), where("status", "==", "published"))));
+  });
+  it("archived entries and unfiltered lists are hidden from the public", async () => {
+    await assertFails(getDoc(doc(anon(), "library/lib2")));
+    await assertFails(getDocs(collection(anon(), "library")));
+  });
+  it("admins can read everything", async () => {
+    await assertSucceeds(getDocs(collection(admin(), "library")));
+  });
+  it("only admins can create entries", async () => {
+    await assertSucceeds(setDoc(doc(collection(admin(), "library")), validLibrary()));
+    await assertFails(setDoc(doc(collection(anon(), "library")), validLibrary()));
+    await assertFails(setDoc(doc(collection(user(), "library")), validLibrary()));
+    await assertFails(setDoc(doc(collection(visitor(), "library")), validLibrary()));
+  });
+  it("entries must name a source and use an https link", async () => {
+    await assertFails(setDoc(doc(collection(admin(), "library")), validLibrary({ source: "" })));
+    await assertFails(setDoc(doc(collection(admin(), "library")), validLibrary({ url: "http://example.org" })));
+    await assertFails(setDoc(doc(collection(admin(), "library")), validLibrary({ url: "javascript:alert(1)" })));
+  });
+  it("professional medical guidance needs a last-reviewed date", async () => {
+    await assertFails(setDoc(doc(collection(admin(), "library")), validLibrary({ nature: "clinical" })));
+    await assertSucceeds(setDoc(doc(collection(admin(), "library")), validLibrary({ nature: "clinical", lastReviewedOn: "2026-11-30" })));
+  });
+  it("rejects unknown categories, audiences, types and malformed dates", async () => {
+    await assertFails(setDoc(doc(collection(admin(), "library")), validLibrary({ category: "Treatment" })));
+    await assertFails(setDoc(doc(collection(admin(), "library")), validLibrary({ audiences: [] })));
+    await assertFails(setDoc(doc(collection(admin(), "library")), validLibrary({ audiences: ["aliens"] })));
+    await assertFails(setDoc(doc(collection(admin(), "library")), validLibrary({ type: "podcast" })));
+    await assertFails(setDoc(doc(collection(admin(), "library")), validLibrary({ publishedOn: "March 2025" })));
+    await assertFails(setDoc(doc(collection(admin(), "library")), validLibrary({ extra: true })));
+  });
+  it("admins can edit, feature and archive, but createdAt is fixed", async () => {
+    await assertSucceeds(updateDoc(doc(admin(), "library/lib1"), { featured: true, featuredAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(admin(), "library/lib1"), { status: "archived", updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(admin(), "library/lib1"), { createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(anon(), "library/lib1"), { title: "x", updatedAt: serverTimestamp() }));
+  });
+  it("visitors can bookmark library entries", async () => {
+    await assertSucceeds(setDoc(doc(visitor(), "users/visitor1/bookmarks/library_lib1"), { kind: "library", targetId: "lib1", title: "U", createdAt: serverTimestamp() }));
+  });
+});
+
+describe("resource suggestions", () => {
+  it("anyone can suggest a resource for review", async () => {
+    await assertSucceeds(setDoc(doc(collection(anon(), "resourceSuggestions")), validSuggestion()));
+    await assertSucceeds(setDoc(doc(collection(anon(), "resourceSuggestions")), validSuggestion({ url: null, source: null, category: null })));
+  });
+  it("suggestions can't publish themselves or skip consent", async () => {
+    await assertFails(setDoc(doc(collection(anon(), "resourceSuggestions")), validSuggestion({ status: "accepted" })));
+    await assertFails(setDoc(doc(collection(anon(), "resourceSuggestions")), validSuggestion({ consentGiven: false })));
+    await assertFails(setDoc(doc(collection(anon(), "resourceSuggestions")), validSuggestion({ url: "ftp://x" })));
+    await assertFails(setDoc(doc(collection(anon(), "resourceSuggestions")), validSuggestion({ note: "" })));
+  });
+  it("only admins can read suggestions", async () => {
+    await assertFails(getDoc(doc(anon(), "resourceSuggestions/s1")));
+    await assertFails(getDocs(collection(visitor(), "resourceSuggestions")));
+    await assertSucceeds(getDocs(collection(admin(), "resourceSuggestions")));
+  });
+  it("admins can only change the review status", async () => {
+    await assertSucceeds(updateDoc(doc(admin(), "resourceSuggestions/s1"), { status: "declined", reviewedAt: serverTimestamp(), reviewedBy: "admin1" }));
+    await assertFails(updateDoc(doc(admin(), "resourceSuggestions/s1"), { note: "edited", status: "accepted", reviewedAt: serverTimestamp(), reviewedBy: "admin1" }));
+    await assertFails(updateDoc(doc(anon(), "resourceSuggestions/s1"), { status: "accepted", reviewedAt: serverTimestamp(), reviewedBy: "x" }));
   });
 });
 

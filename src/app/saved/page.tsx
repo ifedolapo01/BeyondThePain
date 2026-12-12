@@ -6,6 +6,12 @@ import { listBookmarks, setBookmark, type Bookmark } from "@/lib/engagement";
 import { useVisitor } from "@/lib/visitor";
 import { formatDate } from "@/lib/stories";
 
+const SAVED_KIND: Record<string, { label: string; href: (id: string) => string }> = {
+  story: { label: "Story", href: (id) => `/stories/${id}` },
+  resource: { label: "Community tip", href: (id) => `/resources?view=tips#${id}` },
+  library: { label: "Library resource", href: (id) => `/resources/${id}` },
+};
+
 export default function SavedPage() {
   const { uid, ready } = useVisitor();
   const [items, setItems] = useState<Bookmark[] | null>(null);
@@ -62,9 +68,9 @@ export default function SavedPage() {
           {items.map((b) => (
             <li key={b.id} className="flex items-center gap-4 p-4 bg-white rounded-2xl border border-gray-100">
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-wide text-gray-600">{b.kind === "story" ? "Story" : "Resource"}</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-600">{SAVED_KIND[b.kind]?.label ?? "Saved item"}</p>
                 <Link
-                  href={b.kind === "story" ? `/stories/${b.targetId}` : `/resources#${b.targetId}`}
+                  href={SAVED_KIND[b.kind]?.href(b.targetId) ?? "/saved"}
                   className="font-semibold text-gray-900 hover:text-accent break-words"
                 >
                   {b.title}

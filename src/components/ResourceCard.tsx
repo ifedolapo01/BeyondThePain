@@ -40,6 +40,7 @@ export default function ResourceCard({ resource }: { resource: Resource }) {
           <span className="text-xs font-bold tracking-widest text-[#008080] uppercase px-2 py-1 bg-[#008080]/5 rounded-md">
             {resource.category}
           </span>
+          <span className="text-[11px] font-semibold text-gray-700 bg-gray-100 px-2 py-1 rounded-md">Personal experience</span>
           {resource.videoUrl && (
              <span className="text-xs px-2 py-1 bg-gray-100 text-gray-600 rounded-md font-medium shadow-sm">🎬 Video</span>
           )}
