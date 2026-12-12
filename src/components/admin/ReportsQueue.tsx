@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { collection, doc, getDoc, getDocs, serverTimestamp, writeBatch } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
@@ -35,6 +35,7 @@ const storyIdOf = (path: string) => path.split("/")[1];
 
 /** Reader reports, grouped by the story or comment they're about. */
 export default function ReportsQueue({ onChanged }: { onChanged?: () => void }) {
+  const fid = useId();
   const [groups, setGroups] = useState<Group[]>([]);
   const [closedCount, setClosedCount] = useState(0);
   const [showClosed, setShowClosed] = useState(false);
@@ -209,15 +210,17 @@ export default function ReportsQueue({ onChanged }: { onChanged?: () => void }) 
                 {open.length > 0 &&
                   (removing === g.targetPath ? (
                     <div className="mt-4 space-y-2">
-                      <label className="block text-sm font-semibold text-gray-800">
+                      <div>
+                        <label htmlFor={`${fid}-1`} className="block text-sm font-semibold text-gray-800">
                         Reason for removal (kept in the moderation log, only admins see it)
-                        <textarea
+                        </label>
+                        <textarea id={`${fid}-1`}
                           value={reason}
                           onChange={(e) => setReason(e.target.value)}
                           maxLength={2000}
                           className="mt-1 w-full p-3 border border-gray-200 rounded-xl text-sm h-20"
                         />
-                      </label>
+                      </div>
                       <div className="flex gap-2">
                         <button
                           onClick={() => close(g, "resolved", reason.trim())}

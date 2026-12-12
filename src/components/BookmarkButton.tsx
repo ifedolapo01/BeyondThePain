@@ -54,7 +54,7 @@ export default function BookmarkButton({ kind, targetId, title, compact = false 
         onClick={toggle}
         disabled={!ready || busy}
         aria-pressed={saved}
-        aria-label={saved ? `Remove “${title}” from saved` : `Save “${title}” for later`}
+        aria-label={`${label}: ${title}`}
         className={`inline-flex items-center gap-1.5 rounded-full border font-medium transition-colors disabled:cursor-wait ${
           compact ? "px-3 py-1.5 text-xs min-h-9" : "px-4 py-2 text-sm min-h-11"
         } ${saved ? "bg-gray-900 text-white border-gray-900" : "bg-white text-gray-800 border-gray-200 hover:border-gray-400"}`}

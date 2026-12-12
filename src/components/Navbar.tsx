@@ -1,11 +1,15 @@
 "use client";
 
 import Link from 'next/link';
+import Image from 'next/image';
+import { usePathname } from 'next/navigation';
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
+  const pathname = usePathname();
+  const isCurrent = (href: string) => pathname === href || pathname.startsWith(href + '/');
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -77,8 +81,16 @@ export default function Navbar() {
           onClick={() => setIsOpen(false)}
         >
           <div className="relative w-8 h-8 flex items-center justify-center -ml-1 mr-1.5 shrink-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="Beyond the Pain Logo" className="absolute w-[220%] max-w-none h-auto object-contain drop-shadow-sm pointer-events-none" />
+            {/* Decorative: the link already says "Beyond the Pain". Served resized, not as the 150 KB original. */}
+            <Image
+              src="/logo.png"
+              alt=""
+              width={1024}
+              height={558}
+              sizes="72px"
+              loading="eager"
+              className="absolute w-[220%] max-w-none h-auto object-contain drop-shadow-sm pointer-events-none"
+            />
           </div>
           Beyond the Pain
         </Link>
@@ -88,8 +100,9 @@ export default function Navbar() {
           {navLinks.map((link) => (
             <Link 
               key={link.href}
-              href={link.href} 
-              className={`text-gray-700 ${link.color} transition-colors`}
+              href={link.href}
+              aria-current={isCurrent(link.href) ? 'page' : undefined}
+              className={`${isCurrent(link.href) ? 'text-gray-900 underline decoration-2 underline-offset-8 decoration-accent' : 'text-gray-700'} ${link.color} transition-colors`}
             >
               {link.label}
             </Link>
@@ -155,6 +168,7 @@ export default function Navbar() {
                 >
                   <Link
                     href={link.href}
+                    aria-current={isCurrent(link.href) ? 'page' : undefined}
                     onClick={() => setIsOpen(false)}
                     className="text-3xl font-bold text-gray-900 active:text-accent"
                   >
