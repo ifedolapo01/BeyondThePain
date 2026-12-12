@@ -2,8 +2,9 @@
 
 import { useState, useEffect } from 'react';
 import StoryCard from '@/components/StoryCard';
-import { collection, getDocs, query, orderBy, limit } from 'firebase/firestore';
+import { collection, getDocs, query, orderBy, limit, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { STATUS } from '@/lib/moderation';
 
 interface Story {
   id: string;
@@ -22,17 +23,14 @@ export default function FeaturedStories() {
     const fetchStories = async () => {
       try {
         // Fetch recent stories to find the one with the most reactions
-        const q = query(collection(db, "stories"), orderBy("createdAt", "desc"), limit(20));
+        const q = query(collection(db, "stories"), where("status", "==", STATUS.published), orderBy("createdAt", "desc"), limit(20));
         const querySnapshot = await getDocs(q);
         const allFetched: Story[] = [];
         querySnapshot.forEach((doc) => {
-          const data = doc.data();
-          if (data.status !== 'archived') {
-            allFetched.push({
-              id: doc.id,
-              ...(data as Omit<Story, 'id'>)
-            });
-          }
+          allFetched.push({
+            id: doc.id,
+            ...(doc.data() as Omit<Story, 'id'>)
+          });
         });
 
         // Sort by total reactions (empathy + strength)
@@ -43,7 +41,6 @@ export default function FeaturedStories() {
         });
 
         const topStories = allFetched.slice(0, 1);
-        console.log("Rendered Story of the week (should be 1):", topStories);
         setStories(topStories);
       } catch (error) {
         console.error("Error fetching featured stories:", error);

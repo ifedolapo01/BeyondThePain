@@ -7,19 +7,33 @@ import {
   query, 
   orderBy, 
   doc, 
-  updateDoc, 
+  getDoc,
   serverTimestamp,
   collectionGroup,
-  where
+  where,
+  writeBatch,
+  type DocumentReference,
 } from 'firebase/firestore';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { db, auth } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useIdleAuth } from '@/hooks/useIdleAuth';
+import { STATUS, effectiveStatus } from '@/lib/moderation';
 
 type Tab = 'stories' | 'resources' | 'comments';
-type ViewMode = 'active' | 'archived';
+type ViewMode = 'pending' | 'active' | 'archived';
+type ModerationAction = 'approve' | 'reject' | 'archive';
+type AdminState = 'checking' | 'admin' | 'not-admin';
+
+interface LegacyScan {
+  stories: DocumentReference[];
+  resources: DocumentReference[];
+  heldResources: DocumentReference[]; // legacy negative hospital reviews: sent to review, not published
+  comments: DocumentReference[];
+}
+
+const BATCH_LIMIT = 400;
 
 interface ModerateItem {
   id: string;
@@ -32,6 +46,7 @@ interface ModerateItem {
   status?: string;
   moderationReason?: string;
   category?: string;
+  sentiment?: string;
   isComment?: boolean;
   parentStoryId?: string;
   createdAt?: { seconds: number } | null;
@@ -49,7 +64,13 @@ export default function AdminDashboard() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<Tab>('stories');
-  const [viewMode, setViewMode] = useState<ViewMode>('active');
+  const [viewMode, setViewMode] = useState<ViewMode>('pending');
+  const [adminState, setAdminState] = useState<AdminState>('checking');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [legacy, setLegacy] = useState<LegacyScan | null>(null);
+  const [isBackfilling, setIsBackfilling] = useState(false);
+  const [backfillResult, setBackfillResult] = useState<string | null>(null);
+  const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [items, setItems] = useState<ModerateItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isFetching, setIsFetching] = useState(false);
@@ -60,7 +81,7 @@ export default function AdminDashboard() {
   const [isFetchingComments, setIsFetchingComments] = useState(false);
 
   // Archiving State
-  const [archiveTarget, setArchiveTarget] = useState<{id: string, type: string, parentStoryId?: string} | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<{id: string, type: string, parentStoryId?: string, action: ModerationAction} | null>(null);
   const [reason, setReason] = useState('');
   const [isArchiving, setIsArchiving] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -69,11 +90,22 @@ export default function AdminDashboard() {
 
   // Auth Check
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      if (user) {
-        setUser(user);
-      } else {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        setUser(null);
+        setLoading(false);
         router.push('/admin/login');
+        return;
+      }
+      setUser(user);
+      // Being signed in is not enough: the account must be listed in /admins.
+      // Firestore rules enforce the same check on every admin read and write.
+      try {
+        const adminDoc = await getDoc(doc(db, 'admins', user.uid));
+        setAdminState(adminDoc.exists() ? 'admin' : 'not-admin');
+      } catch (error) {
+        console.error('Admin check failed:', error);
+        setAdminState('not-admin');
       }
       setLoading(false);
     });
@@ -121,8 +153,12 @@ export default function AdminDashboard() {
         const snap = await getDocs(q);
         snap.forEach(docSnap => {
           const data = docSnap.data();
-          const isArchived = data.status === 'archived';
-          if ((viewMode === 'active' && !isArchived) || (viewMode === 'archived' && isArchived)) {
+          const status = effectiveStatus(data);
+          const matches =
+            (viewMode === 'pending' && status === STATUS.pending) ||
+            (viewMode === 'active' && status === STATUS.published) ||
+            (viewMode === 'archived' && (status === STATUS.archived || status === STATUS.rejected));
+          if (matches) {
             fetchedItems.push({
               id: docSnap.id,
               type: activeTab,
@@ -134,6 +170,7 @@ export default function AdminDashboard() {
               status: data.status as string | undefined,
               moderationReason: data.moderationReason as string | undefined,
               category: data.category as string | undefined,
+              sentiment: data.sentiment as string | undefined,
               createdAt: data.createdAt as { seconds: number } | null | undefined,
             });
           }
@@ -187,10 +224,39 @@ export default function AdminDashboard() {
 
   // Data Fetching — setExpandedItemId(null) is handled by the tab/view-mode click handlers
   useEffect(() => {
-    if (!user) return;
+    if (adminState !== 'admin') return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchData();
-  }, [user, activeTab, viewMode, fetchData]);
+  }, [adminState, activeTab, viewMode, fetchData]);
+
+  // Find content created before publication statuses existed.
+  const scanLegacy = useCallback(async () => {
+    try {
+      const [storiesSnap, resourcesSnap, commentsSnap] = await Promise.all([
+        getDocs(collection(db, 'stories')),
+        getDocs(collection(db, 'resources')),
+        getDocs(collectionGroup(db, 'comments')),
+      ]);
+      const scan: LegacyScan = { stories: [], resources: [], heldResources: [], comments: [] };
+      storiesSnap.forEach(d => { if (!d.data().status) scan.stories.push(d.ref); });
+      resourcesSnap.forEach(d => {
+        const data = d.data();
+        if (data.status) return;
+        if (data.sentiment === 'Wary') scan.heldResources.push(d.ref);
+        else scan.resources.push(d.ref);
+      });
+      commentsSnap.forEach(d => { if (!d.data().status) scan.comments.push(d.ref); });
+      setLegacy(scan);
+    } catch (error) {
+      console.error('Legacy scan failed:', error);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (adminState !== 'admin') return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    scanLegacy();
+  }, [adminState, scanLegacy]);
 
   // Fetch comments when a story is expanded
   useEffect(() => {
@@ -201,45 +267,127 @@ export default function AdminDashboard() {
   }, [expandedItemId, activeTab, fetchStoryComments]);
 
 
+  const refFor = (target: { id: string; type: string; parentStoryId?: string }) => {
+    if (target.type === 'stories') return doc(db, 'stories', target.id);
+    if (target.type === 'resources') return doc(db, 'resources', target.id);
+    if (target.type === 'comment' && target.parentStoryId) {
+      return doc(db, 'stories', target.parentStoryId, 'comments', target.id);
+    }
+    return null;
+  };
+
+  /** Applies a moderation decision and records it in the append-only moderation log, atomically. */
+  const moderate = async (
+    target: { id: string; type: string; parentStoryId?: string },
+    action: ModerationAction,
+    reasonText?: string
+  ) => {
+    const docRef = refFor(target);
+    if (!docRef || !user) return false;
+
+    const newStatus =
+      action === 'approve' ? STATUS.published : action === 'reject' ? STATUS.rejected : STATUS.archived;
+
+    const batch = writeBatch(db);
+    batch.update(docRef, {
+      status: newStatus,
+      moderationReason: reasonText || null,
+      moderatedAt: serverTimestamp(),
+      moderatedBy: user.uid,
+      ...(action === 'approve' ? { publishedAt: serverTimestamp() } : {}),
+    });
+    batch.set(doc(collection(db, 'moderationLog')), {
+      action,
+      targetPath: docRef.path,
+      reason: reasonText || null,
+      adminUid: user.uid,
+      at: serverTimestamp(),
+    });
+    await batch.commit();
+    return true;
+  };
+
+  const handleApprove = async (item: ModerateItem) => {
+    setActionError(null);
+    setBusyItemId(item.id);
+    try {
+      await moderate({ id: item.id, type: item.type }, 'approve');
+      setItems(prev => prev.filter(i => i.id !== item.id));
+      setExpandedItemId(null);
+    } catch (error) {
+      console.error('Error approving:', error);
+      setActionError('Approval failed. Please check your connection and try again.');
+    } finally {
+      setBusyItemId(null);
+    }
+  };
+
   const handleArchive = async () => {
     if (!archiveTarget || !reason.trim()) return;
     setIsArchiving(true);
+    setActionError(null);
     try {
-      let docRef;
-      if (archiveTarget.type === 'stories') {
-        docRef = doc(db, "stories", archiveTarget.id);
-      } else if (archiveTarget.type === 'resources') {
-        docRef = doc(db, "resources", archiveTarget.id);
-      } else if (archiveTarget.type === 'comment' && archiveTarget.parentStoryId) {
-        docRef = doc(db, "stories", archiveTarget.parentStoryId, "comments", archiveTarget.id);
-      }
-
-      if (docRef) {
-        await updateDoc(docRef, {
-          status: 'archived',
-          moderationReason: reason.trim(),
-          moderatedAt: serverTimestamp(),
-          moderatedBy: user?.uid
-        });
-        
-        // Update UI
+      const ok = await moderate(archiveTarget, archiveTarget.action, reason.trim());
+      if (ok) {
         if (archiveTarget.type === 'comment') {
-          setStoryComments(storyComments.map(c => 
+          setStoryComments(storyComments.map(c =>
             c.id === archiveTarget.id ? { ...c, status: 'archived', moderationReason: reason.trim() } : c
           ));
         } else {
           setItems(items.filter(item => item.id !== archiveTarget.id));
           setExpandedItemId(null);
         }
-        
         setArchiveTarget(null);
         setReason('');
       }
     } catch (error) {
-      console.error("Error archiving:", error);
-      alert("Failed to archive item.");
+      console.error("Error moderating:", error);
+      setActionError(`The ${archiveTarget.action} action failed. Please try again.`);
+      setArchiveTarget(null);
     } finally {
       setIsArchiving(false);
+    }
+  };
+
+  /** One-time setup: give legacy content an explicit status so public queries can find it. */
+  const handleBackfill = async () => {
+    if (!legacy || !user) return;
+    setIsBackfilling(true);
+    setBackfillResult(null);
+    setActionError(null);
+    try {
+      const updates: { ref: DocumentReference; status: string }[] = [
+        ...legacy.stories.map(ref => ({ ref, status: STATUS.published })),
+        ...legacy.resources.map(ref => ({ ref, status: STATUS.published })),
+        ...legacy.heldResources.map(ref => ({ ref, status: STATUS.pending })),
+        ...legacy.comments.map(ref => ({ ref, status: STATUS.published })),
+      ];
+      for (let i = 0; i < updates.length; i += BATCH_LIMIT) {
+        const batch = writeBatch(db);
+        updates.slice(i, i + BATCH_LIMIT).forEach(u => batch.update(u.ref, { status: u.status }));
+        await batch.commit();
+      }
+      const summary =
+        `${legacy.stories.length} stories, ${legacy.resources.length} resources and ` +
+        `${legacy.comments.length} comments marked as published; ` +
+        `${legacy.heldResources.length} negative hospital reviews moved to Pending for review.`;
+      const logBatch = writeBatch(db);
+      logBatch.set(doc(collection(db, 'moderationLog')), {
+        action: 'backfill',
+        targetPath: '*',
+        reason: summary,
+        adminUid: user.uid,
+        at: serverTimestamp(),
+      });
+      await logBatch.commit();
+      setBackfillResult(summary);
+      await scanLegacy();
+      fetchData();
+    } catch (error) {
+      console.error('Backfill failed:', error);
+      setActionError('Setup did not finish. Nothing is lost: run it again to complete the remaining items.');
+    } finally {
+      setIsBackfilling(false);
     }
   };
 
@@ -276,7 +424,30 @@ export default function AdminDashboard() {
     </div>
   );
 
-  if (!user) return null;
+  if (!user || adminState === 'checking') return null;
+
+  if (adminState === 'not-admin') {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center px-4">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-gray-100 shadow-sm p-8 text-center">
+          <h1 className="text-2xl font-black text-gray-900 mb-3">No admin access</h1>
+          <p className="text-gray-600 mb-6">
+            You&apos;re signed in as {user.email}, but this account hasn&apos;t been given admin access.
+          </p>
+          <button
+            onClick={handleLogout}
+            className="px-6 py-3 rounded-xl bg-accent text-white font-bold hover:bg-accent-hover transition-colors"
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const legacyTotal = legacy
+    ? legacy.stories.length + legacy.resources.length + legacy.heldResources.length + legacy.comments.length
+    : 0;
 
   return (
     <div className="max-w-6xl mx-auto py-10 px-4">
@@ -361,6 +532,16 @@ export default function AdminDashboard() {
           {/* View Mode Toggle */}
           <div className="flex bg-white items-center p-1 rounded-2xl border border-gray-100 shadow-sm w-fit">
           <button
+            onClick={() => { if (activeTab === 'comments') setActiveTab('stories'); setViewMode('pending'); setExpandedItemId(null); }}
+            className={`px-6 py-2 rounded-xl text-xs font-bold transition-all ${
+              viewMode === 'pending'
+                ? 'bg-amber-50 text-amber-800'
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            Pending
+          </button>
+          <button
             onClick={() => { if (activeTab === 'comments') setActiveTab('stories'); setViewMode('active'); setExpandedItemId(null); }}
             className={`px-6 py-2 rounded-xl text-xs font-bold transition-all ${
               viewMode === 'active' 
@@ -378,10 +559,39 @@ export default function AdminDashboard() {
                 : 'text-gray-400 hover:text-gray-600'
             }`}
           >
-            Archived
+            Archived &amp; rejected
           </button>
           </div>
         </div>
+      </div>
+
+      {legacy && legacyTotal > 0 && (
+        <div className="mb-8 p-6 rounded-3xl border border-amber-200 bg-amber-50">
+          <h2 className="text-lg font-black text-amber-950 mb-2">One-time setup: existing content</h2>
+          <p className="text-sm text-amber-900 leading-relaxed mb-4">
+            {legacy.stories.length} stories, {legacy.resources.length + legacy.heldResources.length} resources and{' '}
+            {legacy.comments.length} comments were created before review statuses existed. Until they are
+            updated they won&apos;t show in public lists. They will be marked as published, except{' '}
+            {legacy.heldResources.length} negative (&ldquo;Be Wary&rdquo;) hospital reviews, which will move to
+            Pending for you to review. Nothing is deleted.
+          </p>
+          <button
+            onClick={handleBackfill}
+            disabled={isBackfilling}
+            className="px-5 py-2.5 rounded-xl bg-amber-900 text-white text-sm font-bold hover:bg-amber-950 transition-colors disabled:opacity-60"
+          >
+            {isBackfilling ? 'Updating…' : `Update ${legacyTotal} items`}
+          </button>
+        </div>
+      )}
+
+      <div aria-live="polite">
+        {backfillResult && (
+          <p className="mb-6 p-4 rounded-2xl bg-green-50 border border-green-100 text-sm text-green-800">{backfillResult}</p>
+        )}
+        {actionError && (
+          <p role="alert" className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-100 text-sm text-red-700">{actionError}</p>
+        )}
       </div>
 
       {/* Content List */}
@@ -417,7 +627,7 @@ export default function AdminDashboard() {
               </svg>
             </div>
             <h3 className="text-xl font-bold text-gray-900 mb-2">
-              {searchQuery ? 'No matching items found' : `No ${viewMode === 'active' ? 'published' : 'archived'} ${activeTab} yet`}
+              {searchQuery ? 'No matching items found' : `No ${viewMode === 'active' ? 'published' : viewMode} ${activeTab}`}
             </h3>
             <p className="text-gray-500 max-w-sm">
               {searchQuery 
@@ -455,6 +665,16 @@ export default function AdminDashboard() {
                           Archived Comment
                         </span>
                       )}
+                      {!item.isComment && viewMode === 'archived' && (
+                        <span className="text-[10px] uppercase tracking-widest font-black px-2 py-1 bg-red-50 text-red-600 rounded-md">
+                          {item.status === STATUS.rejected ? 'Rejected' : 'Archived'}
+                        </span>
+                      )}
+                      {item.sentiment === 'Wary' && (
+                        <span className="text-[10px] uppercase tracking-widest font-black px-2 py-1 bg-orange-50 text-orange-700 rounded-md">
+                          Negative provider review
+                        </span>
+                      )}
                       {(item.authorName) && (
                         <span className="text-xs font-bold text-gray-400">by {item.authorName}</span>
                       )}
@@ -486,9 +706,26 @@ export default function AdminDashboard() {
                     >
                       {expandedItemId === item.id ? 'Close' : 'Read Full'}
                     </button>
+                    {viewMode === 'pending' && (
+                      <>
+                        <button
+                          onClick={() => handleApprove(item)}
+                          disabled={busyItemId === item.id}
+                          className="px-4 py-2 bg-green-600 text-white hover:bg-green-700 rounded-xl text-xs font-bold transition-all disabled:opacity-60"
+                        >
+                          {busyItemId === item.id ? 'Approving…' : 'Approve'}
+                        </button>
+                        <button
+                          onClick={() => setArchiveTarget({id: item.id, type: item.type, action: 'reject'})}
+                          className="px-4 py-2 bg-white border border-gray-200 text-gray-600 hover:bg-red-50 hover:text-red-600 hover:border-red-100 rounded-xl text-xs font-bold transition-all"
+                        >
+                          Reject
+                        </button>
+                      </>
+                    )}
                     {viewMode === 'active' && (
                       <button
-                        onClick={() => setArchiveTarget({id: item.id, type: item.type})}
+                        onClick={() => setArchiveTarget({id: item.id, type: item.type, action: 'archive'})}
                         className="px-4 py-2 bg-white border border-gray-200 text-gray-500 hover:bg-red-50 hover:text-red-600 hover:border-red-100 rounded-xl text-xs font-bold transition-all"
                       >
                         Archive
@@ -546,7 +783,7 @@ export default function AdminDashboard() {
                                     
                                     {comment.status !== 'archived' && (
                                       <button 
-                                        onClick={() => setArchiveTarget({id: comment.id, type: 'comment', parentStoryId: item.id})}
+                                        onClick={() => setArchiveTarget({id: comment.id, type: 'comment', parentStoryId: item.id, action: 'archive'})}
                                         className="text-[10px] font-black text-red-400 hover:text-red-600 uppercase tracking-tighter"
                                       >
                                         Archive
@@ -583,12 +820,17 @@ export default function AdminDashboard() {
               exit={{ scale: 0.9, opacity: 0 }}
               className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-8"
             >
-              <h2 className="text-2xl font-black text-gray-900 mb-2">Reason for removal</h2>
-              <p className="text-gray-500 mb-6 leading-relaxed">
-                Please state why this {archiveTarget.type} is being archived. This will be stored for audit purposes.
+              <h2 className="text-2xl font-black text-gray-900 mb-2">
+                {archiveTarget.action === 'reject' ? 'Reason for rejection' : 'Reason for removal'}
+              </h2>
+              <p className="text-gray-600 mb-6 leading-relaxed">
+                Please state why this {archiveTarget.type === 'comment' ? 'comment' : archiveTarget.type === 'stories' ? 'story' : 'resource'} is being {archiveTarget.action === 'reject' ? 'rejected' : 'archived'}. This is only visible to admins and is kept in the moderation log.
               </p>
               
+              <label htmlFor="moderation-reason" className="sr-only">Reason</label>
               <textarea
+                id="moderation-reason"
+                maxLength={2000}
                 autoFocus
                 placeholder="Content is demeaning, harmful language, off-topic..."
                 className="w-full h-32 p-4 bg-white border border-gray-200 rounded-2xl focus:ring-2 focus:ring-red-500/20 focus:border-red-500 outline-none transition-all text-sm mb-6"
@@ -611,7 +853,9 @@ export default function AdminDashboard() {
                   disabled={!reason.trim() || isArchiving}
                   className="flex-[2] py-4 bg-red-600 text-white rounded-2xl text-sm font-bold shadow-lg shadow-red-600/20 hover:bg-red-700 transition-all disabled:opacity-50"
                 >
-                  {isArchiving ? "Archiving..." : "Confirm Archive"}
+                  {isArchiving
+                    ? 'Saving…'
+                    : archiveTarget.action === 'reject' ? 'Confirm rejection' : 'Confirm archive'}
                 </button>
               </div>
             </motion.div>

@@ -1,73 +1,75 @@
 "use client";
 import { useState } from "react";
 import { collection, doc, setDoc, serverTimestamp } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { db, storage } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import MediaUploader from "@/components/MediaUploader";
+import SubmissionConsent from "@/components/SubmissionConsent";
+import { uploadSubmissionMedia, describeSubmitError } from "@/lib/media";
+import { STATUS } from "@/lib/moderation";
+import { SITE } from "@/lib/site";
+import { MAX_VIDEO_BYTES } from "@/lib/uploadPolicy";
+
+const EMPTY_FORM = { title: "", category: "patient", story: "", authorName: "", authorAge: "" };
 
 export default function StoryForm() {
-  const [form, setForm] = useState({
-    title: "",
-    category: "Patient", // Start with uppercase based on typical frontend mapping or lowercase based on select value mappings
-    story: "",
-    authorName: "",
-    authorAge: "",
-  });
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [consent, setConsent] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [mediaFiles, setMediaFiles] = useState<{images: File[], video: File | null}>({ images: [], video: null });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return; // guard against double submission
+    setError(null);
+
+    if (!form.title.trim() || !form.story.trim()) {
+      setError("Please add a title and your story.");
+      return;
+    }
+    if (!consent) {
+      setError("Please confirm the agreement at the bottom of the form.");
+      return;
+    }
+    if (!navigator.onLine) {
+      setError("You appear to be offline. Your writing is still here: reconnect and try again.");
+      return;
+    }
+
     setIsSubmitting(true);
-    
     try {
-      // Map form categories to Title Case to match other components
       const categoryMap: Record<string, "Patient" | "Caregiver" | "Observer"> = {
         patient: "Patient",
         caregiver: "Caregiver",
-        observer: "Observer"
+        observer: "Observer",
       };
-
       const mappedCategory = categoryMap[form.category] || "Patient";
-      const snippet = form.story.length > 150 ? form.story.substring(0, 150) + '...' : form.story;
+      const story = form.story.trim();
+      const snippet = story.length > 150 ? story.substring(0, 150) + "..." : story;
       const finalName = form.authorName.trim() === "" ? "Anonymous" : form.authorName.trim();
 
       const newDocRef = doc(collection(db, "stories"));
-
-      let mediaUrls: string[] = [];
-      let videoUrl: string | null = null;
-
-      if (mediaFiles.images.length > 0) {
-        for (const file of mediaFiles.images) {
-          const fileRef = ref(storage, `stories/${newDocRef.id}/${file.name}`);
-          await uploadBytes(fileRef, file);
-          const url = await getDownloadURL(fileRef);
-          mediaUrls.push(url);
-        }
-      }
-
-      if (mediaFiles.video) {
-        const videoRef = ref(storage, `stories/${newDocRef.id}/${mediaFiles.video.name}`);
-        await uploadBytes(videoRef, mediaFiles.video);
-        videoUrl = await getDownloadURL(videoRef);
-      }
+      const { mediaUrls, videoUrl } = await uploadSubmissionMedia("stories", newDocRef.id, mediaFiles);
 
       await setDoc(newDocRef, {
-        title: form.title,
+        title: form.title.trim(),
         category: mappedCategory,
-        snippet: snippet,
-        story: form.story,
+        snippet,
+        story,
         authorName: finalName,
         authorAge: form.authorAge || "Prefer not to say",
         mediaUrls: mediaUrls.length > 0 ? mediaUrls : null,
-        videoUrl: videoUrl,
+        videoUrl,
+        status: STATUS.pending,
+        consentGiven: true,
         createdAt: serverTimestamp(),
       });
       setSubmitted(true);
-    } catch (error) {
-      console.error("Error adding story: ", error);
-      alert("There was an error submitting your story. Please try again.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      console.error("Error submitting story:", err);
+      setError(describeSubmitError(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -75,13 +77,18 @@ export default function StoryForm() {
 
   if (submitted) {
     return (
-      <div className="max-w-xl mx-auto p-8 rounded-2xl bg-white border border-gray-100 shadow-sm text-center">
-        <h2 className="text-2xl font-bold text-gray-900 mb-4">Thank You</h2>
-        <p className="text-gray-600 mb-6">Your story has been safely received. Your voice matters here.</p>
+      <div role="status" className="max-w-xl mx-auto p-8 rounded-2xl bg-white border border-gray-100 shadow-sm text-center">
+        <h2 className="text-2xl font-bold text-gray-900 mb-4">Thank you for sharing</h2>
+        <p className="text-gray-600 mb-3">
+          Your story has been received and is <strong>waiting for review</strong>. It will appear on the
+          site once a moderator has read and approved it.
+        </p>
+        <p className="text-gray-600 mb-6">Your voice matters here.</p>
         <button
           onClick={() => {
-            setForm({ title: "", category: "Patient", story: "", authorName: "", authorAge: "" });
+            setForm(EMPTY_FORM);
             setMediaFiles({ images: [], video: null });
+            setConsent(false);
             setSubmitted(false);
           }}
           className="px-6 py-2.5 rounded-full bg-accent text-white hover:bg-accent-hover transition-colors font-medium shadow-sm"
@@ -93,7 +100,7 @@ export default function StoryForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 max-w-xl mx-auto bg-white p-8 rounded-2xl border border-gray-100 shadow-sm">
+    <form onSubmit={handleSubmit} noValidate className="space-y-6 max-w-xl mx-auto bg-white p-8 rounded-2xl border border-gray-100 shadow-sm">
       {/* Community Safety Note */}
       <div className="p-4 bg-amber-50/50 border border-amber-200/60 rounded-xl flex items-start gap-3 text-left">
         <span className="text-amber-600 text-lg leading-none mt-0.5">⚠️</span>
@@ -113,6 +120,7 @@ export default function StoryForm() {
           <input
             id="authorName"
             type="text"
+            maxLength={80}
             placeholder="e.g. Jane Doe or 'Anonymous'"
             className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-accent/20 focus:border-accent outline-none transition-all"
             value={form.authorName}
@@ -150,6 +158,7 @@ export default function StoryForm() {
           id="title"
           type="text"
           required
+          maxLength={200}
           placeholder="Give your story a meaningful title"
           className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-accent/20 focus:border-accent outline-none transition-all"
           value={form.title}
@@ -180,6 +189,7 @@ export default function StoryForm() {
         <textarea
           id="story"
           required
+          maxLength={50000}
           placeholder="Share what it really feels like..."
           className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl h-48 resize-none focus:ring-2 focus:ring-accent/20 focus:border-accent outline-none transition-all"
           value={form.story}
@@ -187,18 +197,35 @@ export default function StoryForm() {
         />
       </div>
 
-      <MediaUploader 
-        onFilesChange={(files) => setMediaFiles(files)} 
-        maxImages={4}
-        maxVideo={1}
+      {SITE.mediaUploadsEnabled && (
+        <MediaUploader
+          onFilesChange={(files) => setMediaFiles(files)}
+          maxImages={4}
+          maxVideo={1}
+          maxImageSizeMB={20} // originals; they're resized and re-encoded before upload
+          maxVideoSizeMB={MAX_VIDEO_BYTES / 1024 / 1024}
+        />
+      )}
+
+      <SubmissionConsent
+        publicItems={["your title", "your story", "your perspective", "the name you enter", "your age range", ...(SITE.mediaUploadsEnabled ? ["any photos or video"] : [])]}
+        checked={consent}
+        mentionsMedia={SITE.mediaUploadsEnabled}
+        onChange={setConsent}
       />
+
+      <div aria-live="assertive">
+        {error && (
+          <p className="text-sm text-red-700 bg-red-50 border border-red-100 rounded-xl p-3">{error}</p>
+        )}
+      </div>
 
       <button
         type="submit"
         disabled={isSubmitting}
         className="w-full py-3.5 rounded-xl bg-accent text-white hover:bg-accent-hover transition-colors font-medium text-lg shadow-sm hover:shadow active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed"
       >
-        {isSubmitting ? "Submitting..." : "Submit Experience"}
+        {isSubmitting ? "Sending..." : "Send for review"}
       </button>
     </form>
   );

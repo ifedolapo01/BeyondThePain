@@ -4,8 +4,9 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import StoryCard from '@/components/StoryCard';
 import { motion, AnimatePresence } from 'framer-motion';
-import { collection, getDocs, query, orderBy } from 'firebase/firestore';
+import { collection, getDocs, query, orderBy, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { STATUS } from '@/lib/moderation';
 
 interface Story {
   id: string;
@@ -23,17 +24,16 @@ export default function StoriesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [stories, setStories] = useState<Story[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     const fetchStories = async () => {
       try {
-        const q = query(collection(db, "stories"), orderBy("createdAt", "desc"));
+        const q = query(collection(db, "stories"), where("status", "==", STATUS.published), orderBy("createdAt", "desc"));
         const querySnapshot = await getDocs(q);
         const fetchedStories: Story[] = [];
         querySnapshot.forEach((doc) => {
           const data = doc.data();
-          // Filter out archived stories
-          if (data.status === 'archived') return;
 
           fetchedStories.push({
             id: doc.id,
@@ -49,6 +49,7 @@ export default function StoriesPage() {
         setStories(fetchedStories);
       } catch (error) {
         console.error("Error fetching stories:", error);
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
@@ -133,6 +134,14 @@ export default function StoriesPage() {
       {loading ? (
         <div className="flex justify-center items-center py-20">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-accent"></div>
+        </div>
+      ) : loadError ? (
+        <div role="alert" className="text-center py-16 px-4 bg-white rounded-2xl border border-gray-100 shadow-sm">
+          <h3 className="text-xl font-semibold text-gray-900 mb-2">We couldn&apos;t load stories right now</h3>
+          <p className="text-gray-600 mb-6">Please check your connection and try again.</p>
+          <button onClick={() => window.location.reload()} className="text-accent font-bold hover:underline">
+            Try again
+          </button>
         </div>
       ) : filteredStories.length > 0 ? (
         <motion.div 

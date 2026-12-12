@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getAggregateFromServer, getCountFromServer, query, sum, count, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { motion } from "framer-motion";
+import { STATUS } from "@/lib/moderation";
 
 export default function ImpactDashboard() {
   const [stats, setStats] = useState({
@@ -12,39 +13,36 @@ export default function ImpactDashboard() {
     totalSupport: 0
   });
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const fetchGlobalStats = async () => {
       try {
-        const storiesSnap = await getDocs(collection(db, "stories"));
-        const resourcesSnap = await getDocs(collection(db, "resources"));
-        
-        let storyCount = 0;
-        let supportCount = 0;
-        let resourceCount = 0;
+        // Server-side aggregation: costs a handful of reads instead of downloading every document.
+        const publishedStories = query(collection(db, "stories"), where("status", "==", STATUS.published));
+        const publishedResources = query(collection(db, "resources"), where("status", "==", STATUS.published));
 
-        storiesSnap.forEach((doc) => {
-          const data = doc.data();
-          if (data.status !== 'archived') {
-            storyCount++;
-            supportCount += (data.empathyCount || 0) + (data.strengthCount || 0);
-          }
-        });
+        const [storyAgg, resourceCount] = await Promise.all([
+          getAggregateFromServer(publishedStories, {
+            stories: count(),
+            empathy: sum("empathyCount"),
+            strength: sum("strengthCount"),
+          }),
+          getCountFromServer(publishedResources),
+        ]);
 
-        resourcesSnap.forEach((doc) => {
-          const data = doc.data();
-          if (data.status !== 'archived') {
-            resourceCount++;
-          }
-        });
+        const storyCount = storyAgg.data().stories;
+        const supportCount = (storyAgg.data().empathy || 0) + (storyAgg.data().strength || 0);
+        const resourceTotal = resourceCount.data().count;
 
         setStats({
           totalStories: storyCount,
-          totalInsights: resourceCount,
+          totalInsights: resourceTotal,
           totalSupport: supportCount
         });
       } catch (error) {
         console.error("Error fetching global stats:", error);
+        setFailed(true);
       } finally {
         setLoading(false);
       }
@@ -53,7 +51,8 @@ export default function ImpactDashboard() {
     fetchGlobalStats();
   }, []);
 
-  if (loading) return null;
+  // Never show misleading zeros when the numbers couldn't be loaded.
+  if (loading || failed) return null;
 
   const container = {
     hidden: { opacity: 0, scale: 0.95 },
