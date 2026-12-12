@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { collection, doc, serverTimestamp, setDoc } from "firebase/firestore";
+import { collection, doc, serverTimestamp } from "firebase/firestore";
+import { submitWithTracking } from "@/lib/submissions";
+import SubmissionTrackingNote from "@/components/SubmissionTrackingNote";
 import { db } from "@/lib/firebase";
 import { describeSubmitError } from "@/lib/media";
 import { STATUS } from "@/lib/moderation";
@@ -22,6 +24,7 @@ export default function ResourceSuggestionForm() {
   const [consent, setConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [tracked, setTracked] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -49,7 +52,8 @@ export default function ResourceSuggestionForm() {
 
     setSubmitting(true);
     try {
-      await setDoc(doc(collection(db, "resourceSuggestions")), {
+      const ref = doc(collection(db, "resourceSuggestions"));
+      const tracked = await submitWithTracking("suggestion", ref, {
         title: form.title.trim(),
         url: url || null,
         source: form.source.trim() || null,
@@ -59,7 +63,8 @@ export default function ResourceSuggestionForm() {
         status: STATUS.pending,
         consentGiven: true,
         createdAt: serverTimestamp(),
-      });
+      }, form.title.trim());
+      setTracked(tracked);
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
@@ -78,6 +83,7 @@ export default function ResourceSuggestionForm() {
           Our team will look at the source and decide whether to add it to the library. Suggestions aren&apos;t
           published as they are, and we can&apos;t reply individually.
         </p>
+        <SubmissionTrackingNote tracked={tracked} />
         <button
           onClick={() => {
             setForm(EMPTY);

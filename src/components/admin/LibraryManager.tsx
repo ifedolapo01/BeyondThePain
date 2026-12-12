@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { collection, deleteField, doc, serverTimestamp, writeBatch, type DocumentReference } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
+import { syncOwnerStatus } from "@/lib/submissions";
 import {
   DATE_PATTERN,
   LIBRARY_AUDIENCES,
@@ -197,6 +198,7 @@ export default function LibraryManager() {
           if (editing.fromSuggestion) {
             const sRef = doc(db, "resourceSuggestions", editing.fromSuggestion.id);
             batch.update(sRef, { status: "accepted", reviewedAt: serverTimestamp(), reviewedBy: auth.currentUser?.uid });
+            await syncOwnerStatus(batch, sRef, "accepted");
             logTo(batch, "approve", sRef, `Added to library as ${ref.id}`);
           }
         }
@@ -242,6 +244,7 @@ export default function LibraryManager() {
       const ref = doc(db, "resourceSuggestions", s.id);
       const batch = writeBatch(db);
       batch.update(ref, { status: "declined", reviewedAt: serverTimestamp(), reviewedBy: auth.currentUser?.uid });
+      await syncOwnerStatus(batch, ref, "declined");
       logTo(batch, "reject", ref);
       await batch.commit();
     }, "The suggestion couldn't be updated.");
