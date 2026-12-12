@@ -82,7 +82,7 @@ function validate(d: Draft): string | null {
   return null;
 }
 
-export default function LibraryManager() {
+export default function LibraryManager({ onChanged }: { onChanged?: () => void } = {}) {
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [suggestions, setSuggestions] = useState<ResourceSuggestion[]>([]);
   const [loading, setLoading] = useState(true);
@@ -120,6 +120,7 @@ export default function LibraryManager() {
     try {
       await action();
       await load();
+      onChanged?.();
       if (success) setNotice(success);
     } catch (e) {
       console.error(e);
@@ -259,12 +260,7 @@ export default function LibraryManager() {
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6">
-        <h2 className="text-xl font-black text-gray-900 mb-1">Resource library</h2>
-        <p className="text-sm text-gray-600 mb-4">
-          Curated links with a named source. Only admins can add entries. Choose what kind of information each one is:
-          professional medical guidance must have a review date, and readers see the label on every card.
-        </p>
+      <div>
         <button
           onClick={() => startNew()}
           className="px-5 py-2.5 rounded-xl bg-secondary text-white text-sm font-bold hover:opacity-90 disabled:opacity-60"
@@ -275,12 +271,12 @@ export default function LibraryManager() {
       </div>
 
       <div aria-live="polite">
-        {error && <p className="p-4 rounded-2xl bg-red-50 border border-red-100 text-sm text-red-700">{error}</p>}
-        {notice && <p className="p-4 rounded-2xl bg-green-50 border border-green-100 text-sm text-green-800">{notice}</p>}
+        {error && <p className="p-4 rounded-xl bg-red-50 border border-red-100 text-sm text-red-700">{error}</p>}
+        {notice && <p className="p-4 rounded-xl bg-green-50 border border-green-100 text-sm text-green-800">{notice}</p>}
       </div>
 
       {editing && (
-        <form id="library-editor" onSubmit={save} noValidate className="bg-white rounded-3xl border border-secondary/30 shadow-sm p-6 space-y-4 scroll-mt-28">
+        <form id="library-editor" onSubmit={save} noValidate className="bg-white rounded-xl border border-secondary/40 p-6 space-y-4 scroll-mt-28">
           <h3 className="font-bold text-gray-900">{editing.mode === "edit" ? `Edit “${editing.item.title}”` : "New library entry"}</h3>
           {editing.mode === "new" && editing.fromSuggestion && (
             <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-700">
@@ -413,7 +409,7 @@ export default function LibraryManager() {
         </form>
       )}
 
-      <section aria-labelledby="suggestions-heading" className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6">
+      <section aria-labelledby="suggestions-heading" className="bg-white rounded-xl border border-gray-200 p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <h3 id="suggestions-heading" className="font-bold text-gray-900">
             Community suggestions <span className="text-gray-600 font-normal">({pending.length} waiting)</span>

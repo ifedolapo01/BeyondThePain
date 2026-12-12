@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { collection, doc, getDoc, serverTimestamp, writeBatch } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 
@@ -27,6 +27,7 @@ const inputClass = "mt-1 w-full p-2.5 bg-white border border-gray-200 rounded-xl
  * other personal detail before approving it. Every edit is logged.
  */
 export default function ContentEditor({ kind, id, onSaved }: { kind: Kind; id: string; onSaved: (fields: Record<string, string | null>) => void }) {
+  const uid = useId();
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
@@ -89,7 +90,7 @@ export default function ContentEditor({ kind, id, onSaved }: { kind: Kind; id: s
 
   if (!open) {
     return (
-      <div className="mb-6 flex items-center gap-3">
+      <div className="flex items-center gap-3">
         <button onClick={start} disabled={state === "loading"} className="px-4 py-2 rounded-xl bg-gray-100 text-gray-800 text-xs font-bold disabled:opacity-60">
           {state === "loading" ? "Loading…" : "Edit text"}
         </button>
@@ -101,26 +102,30 @@ export default function ContentEditor({ kind, id, onSaved }: { kind: Kind; id: s
   }
 
   return (
-    <form onSubmit={save} className="mb-8 p-5 rounded-2xl border border-gray-200 bg-gray-50 space-y-3">
+    <form onSubmit={save} className="p-5 rounded-xl border border-gray-200 bg-gray-50 space-y-3">
       <p className="text-sm text-gray-700">
         Use this to fix obvious typos or remove personal details (full names, schools, hospitals, contact details). Keep the
         contributor&apos;s words otherwise. Edits are logged.
       </p>
       {FIELDS[kind].map((f) => (
-        <label key={f.key} className="block text-xs font-semibold text-gray-700">
-          {f.label}
-          {f.optional && <span className="font-normal"> (optional)</span>}
+        <div key={f.key}>
+          <label htmlFor={`${uid}-${f.key}`} className="block text-xs font-semibold text-gray-700">
+            {f.label}
+            {f.optional && <span className="font-normal"> (optional)</span>}
+          </label>
           {f.multiline ? (
-            <textarea className={`${inputClass} h-56`} maxLength={f.max} value={values[f.key]} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />
+            <textarea id={`${uid}-${f.key}`} className={`${inputClass} h-56`} maxLength={f.max} value={values[f.key]} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />
           ) : (
-            <input className={inputClass} maxLength={f.max} value={values[f.key]} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />
+            <input id={`${uid}-${f.key}`} className={inputClass} maxLength={f.max} value={values[f.key]} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />
           )}
-        </label>
+        </div>
       ))}
-      <label className="block text-xs font-semibold text-gray-700">
-        What did you change? <span className="font-normal">(optional, kept in the log)</span>
-        <input className={inputClass} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-      </label>
+      <div>
+        <label htmlFor={`${uid}-note`} className="block text-xs font-semibold text-gray-700">
+          What did you change? <span className="font-normal">(optional, kept in the log)</span>
+        </label>
+        <input id={`${uid}-note`} className={inputClass} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+      </div>
       <div aria-live="assertive">{message && <p className="text-xs text-red-700">{message}</p>}</div>
       <div className="flex gap-2">
         <button type="submit" disabled={state === "saving"} className="px-4 py-2 rounded-xl bg-gray-900 text-white text-xs font-bold disabled:opacity-60">

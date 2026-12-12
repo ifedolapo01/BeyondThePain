@@ -152,21 +152,17 @@ export default function ReportsQueue({ onChanged }: { onChanged?: () => void }) 
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-black text-gray-900">Reports from readers</h2>
-          <p className="text-sm text-gray-600">Readers can report a published story or comment. Reporters stay anonymous.</p>
-        </div>
+      <div className="flex justify-end">
         <label className="inline-flex items-center gap-2 text-sm text-gray-700">
           <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
           Include closed reports ({closedCount})
         </label>
       </div>
 
-      <div aria-live="polite">{error && <p className="p-4 rounded-2xl bg-red-50 border border-red-100 text-sm text-red-700">{error}</p>}</div>
+      <div aria-live="polite">{error && <p className="p-4 rounded-xl bg-red-50 border border-red-100 text-sm text-red-700">{error}</p>}</div>
 
       {groups.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-gray-100 py-16 text-center">
+        <div className="bg-white rounded-xl border border-gray-100 py-16 text-center">
           <p className="text-lg font-bold text-gray-900">No open reports</p>
           <p className="text-sm text-gray-600">Nothing needs your attention here.</p>
         </div>
@@ -176,7 +172,7 @@ export default function ReportsQueue({ onChanged }: { onChanged?: () => void }) 
             const open = g.reports.filter((r) => r.status === "open");
             const live = g.target.exists && g.target.status === "published";
             return (
-              <li key={g.targetPath} className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6">
+              <li key={g.targetPath} className="bg-white rounded-xl border border-gray-200 p-6">
                 <div className="flex flex-wrap items-center gap-2 mb-2">
                   <span className="text-xs font-bold uppercase tracking-wide px-2 py-1 bg-gray-100 text-gray-700 rounded-md">
                     {isComment(g.targetPath) ? "Comment" : "Story"}
