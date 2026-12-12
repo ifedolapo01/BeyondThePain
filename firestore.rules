@@ -18,17 +18,9 @@ service cloud.firestore {
 
     // ---------- helpers ----------
 
-    function signedIn() {
-      return request.auth != null;
-    }
-
     function isAdmin() {
-      return signedIn()
+      return request.auth != null
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
-    }
-
-    function isPublished(data) {
-      return data.get('status', 'published') == 'published';
     }
 
     function isText(v, minLen, maxLen) {
@@ -80,7 +72,7 @@ service cloud.firestore {
     // is published, so moderators' notes stay private.
 
     function validOwnerCreate(parent) {
-      return signedIn()
+      return request.auth != null
         && request.resource.data.keys().hasOnly(['uid', 'status'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.status == 'pending'
@@ -97,14 +89,14 @@ service cloud.firestore {
     }
 
     function ownsRecord(owner) {
-      return signedIn() && owner.data.uid == request.auth.uid;
+      return request.auth != null && owner.data.uid == request.auth.uid;
     }
 
     // ---------- admins ----------
 
     match /admins/{uid} {
       // An admin may confirm their own admin record; nobody can write here from a client.
-      allow get: if signedIn() && request.auth.uid == uid;
+      allow get: if request.auth != null && request.auth.uid == uid;
       allow list, write: if false;
     }
 
@@ -157,14 +149,14 @@ service cloud.firestore {
               || (d.kind == 'suggestion' && ownerAfter('resourceSuggestions', d.targetId))
               || (d.kind == 'encouragement' && ownerAfter('encouragement', d.targetId)));
       }
-      allow read, delete: if signedIn() && request.auth.uid == uid;
-      allow create: if signedIn() && request.auth.uid == uid && validSubmissionEntry(request.resource.data);
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid && validSubmissionEntry(request.resource.data);
       allow update: if false;
     }
 
     match /users/{uid}/bookmarks/{bookmarkId} {
       function isOwner() {
-        return signedIn() && request.auth.uid == uid;
+        return request.auth != null && request.auth.uid == uid;
       }
       function validBookmark(d) {
         return d.keys().hasOnly(['kind', 'targetId', 'title', 'createdAt'])
@@ -185,16 +177,6 @@ service cloud.firestore {
     // ---------- curated resource library (admin-written) ----------
     // Keep these lists in step with src/lib/library.ts.
 
-    function libraryCategories() {
-      return ['understanding', 'warriors', 'parents-caregivers', 'schools', 'mental-health',
-              'work-career', 'emergency', 'organisations', 'research', 'advocacy'];
-    }
-
-    function optionalDay(d, key) {
-      return d.get(key, null) == null
-        || (d[key] is string && d[key].matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
-    }
-
     match /library/{itemId} {
       function validLibraryItem(d) {
         return d.keys().hasOnly([
@@ -207,7 +189,7 @@ service cloud.firestore {
           ])
           && isText(d.title, 1, 200)
           && isText(d.description, 1, 2000)
-          && d.category in libraryCategories()
+          && d.category in ['understanding', 'warriors', 'parents-caregivers', 'schools', 'mental-health', 'work-career', 'emergency', 'organisations', 'research', 'advocacy']
           && d.audiences is list && d.audiences.size() >= 1 && d.audiences.size() <= 7
           && d.audiences.hasOnly(['warriors', 'parents-caregivers', 'family-friends', 'schools',
                                   'employers', 'healthcare', 'everyone'])
@@ -216,8 +198,8 @@ service cloud.firestore {
           // Every entry names its source, and links over HTTPS.
           && isText(d.source, 1, 150)
           && d.url is string && d.url.size() <= 2000 && d.url.matches('^https://[^ ]+$')
-          && optionalDay(d, 'publishedOn')
-          && optionalDay(d, 'lastReviewedOn')
+          && (d.get('publishedOn', null) == null || (d.publishedOn is string && d.publishedOn.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+          && (d.get('lastReviewedOn', null) == null || (d.lastReviewedOn is string && d.lastReviewedOn.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
           // Professional medical guidance must carry the date it was last reviewed.
           && (d.nature != 'clinical' || d.get('lastReviewedOn', null) != null)
           && d.featured is bool
@@ -249,7 +231,7 @@ service cloud.firestore {
           && (d.get('url', null) == null
               || (d.url is string && d.url.size() <= 2000 && d.url.matches('^https?://[^ ]+$')))
           && optionalText(d, 'source', 150)
-          && (d.get('category', null) == null || d.category in libraryCategories())
+          && (d.get('category', null) == null || d.category in ['understanding', 'warriors', 'parents-caregivers', 'schools', 'mental-health', 'work-career', 'emergency', 'organisations', 'research', 'advocacy'])
           && isText(d.note, 1, 1000)
           && optionalText(d, 'authorName', 80);
       }
@@ -285,7 +267,7 @@ service cloud.firestore {
           && d.status == 'open'
           && d.createdAt == request.time
           // Only content the reporter can actually see.
-          && isPublished(get(path('/databases/' + database + '/documents/' + d.targetPath)).data);
+          && (get(path('/databases/' + database + '/documents/' + d.targetPath)).data).get('status', 'published') == 'published';
       }
 
       allow create: if validReport(request.resource.data);
@@ -386,8 +368,8 @@ service cloud.firestore {
         let changedTop = request.resource.data.diff(resource.data).affectedKeys();
         let changed = request.resource.data.get('reactionCounts', {})
           .diff(resource.data.get('reactionCounts', {})).affectedKeys();
-        return signedIn()
-          && isPublished(resource.data)
+        return request.auth != null
+          && resource.data.get('status', 'published') == 'published'
           && changedTop.hasOnly(['reactionCounts', 'reactionTotal'])
           && changed.size() == 1
           && (
@@ -401,7 +383,7 @@ service cloud.firestore {
       // Direct links: legacy documents without a status count as published.
       // Queries: must explicitly filter on status == 'published' (no legacy fallback),
       // otherwise an unfiltered query could return pending or archived content.
-      allow get: if isPublished(resource.data) || isAdmin();
+      allow get: if resource.data.get('status', 'published') == 'published' || isAdmin();
       allow list: if resource.data.status == 'published' || isAdmin();
       allow create: if validNewStory(request.resource.data);
       allow update: if isAdmin() || isReactionUpdate();
@@ -432,12 +414,12 @@ service cloud.firestore {
           return getAfter(storyPath()).data.get('reactionTotal', 0) != get(storyPath()).data.get('reactionTotal', 0);
         }
 
-        allow get: if signedIn() && request.auth.uid == uid;
-        allow create: if signedIn() && request.auth.uid == uid
+        allow get: if request.auth != null && request.auth.uid == uid;
+        allow create: if request.auth != null && request.auth.uid == uid
           && validReactionDoc(request.resource.data)
           && request.resource.data.keys().size() == 1
           && storyCountersChange();
-        allow update: if signedIn() && request.auth.uid == uid
+        allow update: if request.auth != null && request.auth.uid == uid
           && validReactionDoc(request.resource.data)
           && request.resource.data.diff(resource.data).affectedKeys().size() == 1
           && storyCountersChange();
@@ -452,10 +434,10 @@ service cloud.firestore {
             && d.createdAt == request.time
             && isText(d.authorName, 1, 80)
             && isText(d.content, 1, 2000)
-            && isPublished(get(/databases/$(database)/documents/stories/$(storyId)).data);
+            && (get(/databases/$(database)/documents/stories/$(storyId)).data).get('status', 'published') == 'published';
         }
 
-        allow get: if isPublished(resource.data) || isAdmin();
+        allow get: if resource.data.get('status', 'published') == 'published' || isAdmin();
         allow list: if resource.data.status == 'published' || isAdmin();
         allow create: if validNewComment(request.resource.data);
         allow update, delete: if isAdmin();
@@ -488,7 +470,7 @@ service cloud.firestore {
           && validVideoUrl(d, 'resources', resourceId);
       }
 
-      allow get: if isPublished(resource.data) || isAdmin();
+      allow get: if resource.data.get('status', 'published') == 'published' || isAdmin();
       allow list: if resource.data.status == 'published' || isAdmin();
       allow create: if validNewResource(request.resource.data);
       allow update, delete: if isAdmin();
@@ -581,28 +563,25 @@ service cloud.firestore {
     // Written only by admins; the public reads published ones.
 
     match /initiatives/{initiativeId} {
-      function optionalDate(d, key) {
-        return d.get(key, null) == null
-          || (d[key] is string && d[key].matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
-      }
-
+      // Every field is always written (text may be empty, dates may be null), so no
+      // optional-field helpers are needed: this keeps the ruleset small enough to deploy.
       function validInitiative(d) {
         return d.keys().hasOnly(['kind', 'title', 'summary', 'details', 'startDate', 'endDate', 'timeNote',
                                  'location', 'organiser', 'link', 'status', 'featured', 'createdAt', 'updatedAt'])
-          && d.keys().hasAll(['kind', 'title', 'summary', 'status', 'featured', 'createdAt', 'updatedAt'])
+          && d.keys().hasAll(['kind', 'title', 'summary', 'details', 'startDate', 'endDate', 'timeNote',
+                              'location', 'organiser', 'link', 'status', 'featured', 'createdAt', 'updatedAt'])
           && d.kind in ['campaign', 'event', 'awareness-day', 'education', 'partnership']
           && isText(d.title, 1, 120)
           && isText(d.summary, 1, 300)
-          && optionalText(d, 'details', 3000)
-          && optionalText(d, 'timeNote', 80)
-          && optionalText(d, 'location', 200)
-          && optionalText(d, 'organiser', 120)
-          && (d.get('link', null) == null || d.link == ''
-              || (d.link is string && d.link.size() <= 500 && d.link.matches('^https://[^\\s]+$')))
-          && optionalDate(d, 'startDate')
-          && optionalDate(d, 'endDate')
-          // An end date needs a start date, and can't come before it.
-          && (d.get('endDate', null) == null || (d.get('startDate', null) != null && d.endDate >= d.startDate))
+          && d.details is string && d.details.size() <= 3000
+          && d.timeNote is string && d.timeNote.size() <= 80
+          && d.location is string && d.location.size() <= 200
+          && d.organiser is string && d.organiser.size() <= 120
+          && d.link is string && d.link.size() <= 500 && (d.link == '' || d.link.matches('^https://[^\\s]+$'))
+          // Dates are YYYY-MM-DD or null; an end date needs a start date and can't come before it.
+          && (d.startDate == null || (d.startDate is string && d.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+          && (d.endDate == null || (d.startDate != null && d.endDate is string && d.endDate >= d.startDate
+                                    && d.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
           && d.status in ['draft', 'published']
           && d.featured is bool
           && d.updatedAt == request.time;
