@@ -115,13 +115,8 @@ export default function PromptManager() {
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6">
-        <h2 className="text-xl font-black text-gray-900 mb-1">Writing prompts</h2>
-        <p className="text-sm text-gray-600 mb-4">
-          The homepage shows one active prompt each day, and contributors can pick any active prompt when sharing a
-          story. Turning a prompt off stops it being offered; stories that answered it keep the link.
-        </p>
-        {missingSuggested.length > 0 && (
+      {missingSuggested.length > 0 && (
+      <div>
           <button
             onClick={addSuggested}
             disabled={busy}
@@ -131,11 +126,11 @@ export default function PromptManager() {
               ? `Add the ${SUGGESTED_PROMPTS.length} suggested prompts`
               : "Add any missing suggested prompts"}
           </button>
-        )}
       </div>
+      )}
 
       <div aria-live="polite">
-        {error && <p className="p-4 rounded-2xl bg-red-50 border border-red-100 text-sm text-red-700">{error}</p>}
+        {error && <p className="p-4 rounded-xl bg-red-50 border border-red-100 text-sm text-red-700">{error}</p>}
       </div>
 
       {prompts.length === 0 ? (
@@ -143,7 +138,7 @@ export default function PromptManager() {
       ) : (
         <ol className="space-y-3">
           {prompts.map((p, i) => (
-            <li key={p.id} className={`bg-white rounded-2xl border p-4 ${p.active ? "border-gray-100" : "border-dashed border-gray-300 opacity-75"}`}>
+            <li key={p.id} className={`bg-white rounded-xl border p-4 ${p.active ? "border-gray-100" : "border-dashed border-gray-300 opacity-75"}`}>
               {editingId === p.id ? (
                 <div className="space-y-3">
                   <label className="block text-xs font-semibold text-gray-700">
@@ -192,7 +187,7 @@ export default function PromptManager() {
         </ol>
       )}
 
-      <form onSubmit={create} className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6 space-y-3">
+      <form onSubmit={create} className="bg-white rounded-xl border border-gray-200 p-6 space-y-3">
         <h3 className="font-bold text-gray-900">Add a prompt</h3>
         <label className="block text-xs font-semibold text-gray-700">
           Prompt

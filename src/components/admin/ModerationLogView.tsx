@@ -90,12 +90,8 @@ export default function ModerationLogView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-black text-gray-900">Moderation log</h2>
-          <p className="text-sm text-gray-600">Every decision, newest first. Entries can&apos;t be edited or deleted.</p>
-        </div>
-        <label className="text-xs font-semibold text-gray-700">
+      <div className="flex justify-end">
+        <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
           Action
           <select value={action} onChange={(e) => setAction(e.target.value)} className="block mt-1 p-2 border border-gray-200 rounded-xl text-sm bg-white">
             <option value="">All actions</option>
@@ -109,7 +105,7 @@ export default function ModerationLogView() {
       </div>
 
       {error ? (
-        <p role="alert" className="p-4 rounded-2xl bg-red-50 border border-red-100 text-sm text-red-700">
+        <p role="alert" className="p-4 rounded-xl bg-red-50 border border-red-100 text-sm text-red-700">
           The log couldn&apos;t be loaded.{" "}
           <button onClick={load} className="underline font-semibold">
             Try again
@@ -120,7 +116,7 @@ export default function ModerationLogView() {
       ) : shown.length === 0 ? (
         <p className="py-16 text-center text-gray-600">No entries{action ? " for this action" : ""} yet.</p>
       ) : (
-        <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-x-auto">
+        <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-left text-xs uppercase tracking-wide text-gray-600 border-b border-gray-100">
               <tr>
