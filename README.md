@@ -57,9 +57,9 @@ NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run dev
 
 ## Moderation desk
 
-The admin desk (`/admin`) opens with counts of what's waiting: stories, tips, resource suggestions and open reports. Each count links to its queue.
+The admin desk (`/admin`) has a sidebar grouped into **Review** (Stories, Community tips, Reports), **Content** (Library, Topics, Prompts) and **Records** (Log, Insights). Badges show what's waiting. On phones the sidebar becomes a scrollable row.
 
-- **Stories / Tips:** review, approve or reject submissions. **Edit text** fixes typos or removes personal details before approval; every edit is logged with an optional note. Published stories can be featured.
+- **Stories / Community tips:** filter by Pending, Published, Archived & rejected (and Removed comments for stories), then approve or reject. **Edit text** fixes typos or removes personal details before approval; every edit is logged with an optional note. Published stories can be featured.
 - **Reports:** readers can report a published story or comment (reasons: private details, hurtful or unsafe, risky medical advice, spam, other). Reports are grouped by item. **Remove** archives the item with a private reason; **Keep it** dismisses the reports.
 - **Library, Topics, Prompts:** content management.
 - **Log:** the append-only `moderationLog`, newest first, filterable by action.
