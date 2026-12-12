@@ -61,6 +61,16 @@ NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run dev
 - Story pages show "Part of: …" links to the collections that include them, and the stories page has an "Explore collections" strip.
 - Caching (to stay within the free Firestore read allowance): the list of published collections is cached for a minute, and the overview page reuses story reads for up to 5 minutes. A single collection's page always reads fresh, so a removed story disappears from it on the next view.
 
+### Awareness and events
+
+- `/awareness` lists awareness campaigns, community events, awareness days, educational initiatives and community partnerships, grouped into **Happening now**, **Coming up**, **Ongoing** (no fixed dates) and **Past** (the 24 most recent), with a filter by type that works without JavaScript.
+- Each listing has its own page (`/awareness/<id>`) with dates, time, place, organiser, details and an optional `https://` link for more information. Dated listings that haven't ended offer **Add to calendar**: a standard `.ics` file from `/awareness/<id>/calendar`.
+- Admins manage listings in the admin desk → **Awareness**: create and edit, publish or keep as a draft, highlight on the homepage, and delete (with confirmation). Creating, editing and deleting are written to the moderation log. Nothing is pre-filled: only real campaigns and events should be listed, ideally linking to the organiser.
+- The homepage shows up to three highlighted listings while they're current or upcoming (soonest first), and nothing when there are none.
+- "Today" is the UTC date: a listing moves to Past the day after its last day.
+- Stored in `initiatives/{id}`. Only admins can write; the public can read published listings only. Rules check every field (types, lengths, real-looking dates, end not before start, `https://` links).
+- Caching: the public list is cached for a minute; a listing's own page and its calendar file always read fresh.
+
 ## Resource centre
 
 `/resources` has two clearly separated areas:
@@ -173,6 +183,12 @@ Public pages now only show content whose `status` is `published`, and existing c
 1. Deploy the rules with the code: `npx firebase deploy --only firestore:rules --project beyond-the-pain` (adds the `storyCollections` collection and the `create`/`delete` log actions; no new indexes).
 2. Until the rules are deployed, `/collections` can't load and the admin **Collections** section can't save, but story pages and the stories page keep working (the collection links are optional).
 3. In the admin desk → **Collections**, add the suggested collections (or your own), add stories, and publish.
+
+## Deploying awareness and events
+
+1. Deploy the rules with the code: `npx firebase deploy --only firestore:rules --project beyond-the-pain` (adds the `initiatives` collection; no new indexes).
+2. Until the rules are deployed, `/awareness` can't load and the admin **Awareness** section can't save; the homepage simply doesn't show highlights.
+3. In the admin desk → **Awareness**, add your first listings.
 
 ## Photo and video uploads (Vercel Blob)
 
