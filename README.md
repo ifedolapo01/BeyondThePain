@@ -178,6 +178,8 @@ App Check makes Firebase accept only requests that come from this website, not f
 
 ### Setting it up
 
+**Step-by-step guide with checks and troubleshooting: [docs/app-check-setup.md](docs/app-check-setup.md).** Summary:
+
 1. **Create the reCAPTCHA key.** Google Cloud console → *Security* → *reCAPTCHA* (choose the `beyond-the-pain` project; enable the API if asked) → *Create key*: type **Website**, domain `beyondthepain.vercel.app`, and leave **"Use checkbox challenge" unticked**. Copy the key ID.
 2. **Register it with App Check.** Firebase console → *App Check* → *Apps* → the web app → **reCAPTCHA Enterprise** → paste the key ID → *Save*.
 3. **Create the server key.** Firebase console → ⚙ *Project settings* → *Service accounts* → *Generate new private key*. Keep the downloaded file private (it grants admin access to the project). The site uses it only to obtain App Check tokens; database reads still go through the security rules as an anonymous visitor.
