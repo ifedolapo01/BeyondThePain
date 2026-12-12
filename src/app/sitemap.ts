@@ -1,7 +1,24 @@
 import { MetadataRoute } from 'next';
+import { listPublishedStoryIds } from '@/lib/firestore-rest';
 
-export default function sitemap(): MetadataRoute.Sitemap {
+// Rebuilt at most once an hour, so new stories appear without a redeploy.
+export const revalidate = 3600;
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = 'https://beyondthepain.vercel.app';
+
+  // Published stories only (Firestore rules refuse anything else to an anonymous reader).
+  let stories: MetadataRoute.Sitemap = [];
+  try {
+    stories = (await listPublishedStoryIds()).map(({ id, createdAt }) => ({
+      url: `${baseUrl}/stories/${id}`,
+      lastModified: createdAt ?? undefined,
+      changeFrequency: 'monthly' as const,
+      priority: 0.6,
+    }));
+  } catch (e) {
+    console.error('Sitemap: could not list stories', e);
+  }
 
   return [
     {
@@ -46,5 +63,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'monthly',
       priority: 0.3,
     },
+    ...stories,
   ];
 }
