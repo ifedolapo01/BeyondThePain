@@ -6,6 +6,7 @@ import ImpactDashboard from "@/components/ImpactDashboard";
 import Carousel from "@/components/Carousel";
 import TopicGrid from "@/components/TopicGrid";
 import PromptCard from "@/components/PromptCard";
+import HighlightedInitiatives from "@/components/HighlightedInitiatives";
 import { motion } from "framer-motion";
 import { CONTRIBUTOR_TYPES } from "@/lib/taxonomy";
 
@@ -107,6 +108,8 @@ export default function Home() {
         <section className="w-full" aria-labelledby="featured-heading">
           <FeaturedStories />
         </section>
+
+        <HighlightedInitiatives />
 
         <PromptCard />
 

@@ -69,6 +69,7 @@ export default function Navbar() {
     { href: '/stories', label: 'Stories', color: 'hover:text-accent' },
     { href: '/encouragement', label: 'Encouragement', color: 'hover:text-accent' },
     { href: '/resources', label: 'Resources', color: 'hover:text-secondary' },
+    { href: '/awareness', label: 'Awareness', color: 'hover:text-accent' },
     { href: '/about', label: 'About', color: 'hover:text-accent' },
     { href: '/saved', label: 'Saved', color: 'hover:text-secondary' },
   ];
