@@ -7,6 +7,7 @@ import { db } from '@/lib/firebase';
 import { motion } from 'framer-motion';
 
 import CommentSection from '@/components/CommentSection';
+import MedicalDisclaimer from '@/components/MedicalDisclaimer';
 
 interface Story {
   title: string;
@@ -94,8 +95,8 @@ export default function StoryPage({ params }: { params: Promise<{ id: string }> 
   if (notFound || !storyData) {
     return (
       <div className="text-center pt-24 min-h-[50vh]">
-        <h1 className="text-2xl font-bold">Story Not Found</h1>
-        <p className="text-gray-500 mt-2">The story you are looking for does not exist or has been removed.</p>
+        <h1 className="text-2xl font-bold">Story not available</h1>
+        <p className="text-gray-600 mt-2">This story doesn&apos;t exist, has been removed, or is still waiting for review.</p>
         <Link href="/stories" className="text-accent underline mt-4 block">Return to Stories</Link>
       </div>
     );
@@ -139,7 +140,7 @@ export default function StoryPage({ params }: { params: Promise<{ id: string }> 
         <div className="mb-10 space-y-6">
           {storyData.videoUrl && (
             <div className="rounded-2xl overflow-hidden bg-black max-h-[500px]">
-              <video src={storyData.videoUrl} controls className="w-full h-full object-contain" />
+              <video src={storyData.videoUrl} controls preload="metadata" className="w-full h-full object-contain" />
             </div>
           )}
           {storyData.mediaUrls && storyData.mediaUrls.length > 0 && (
@@ -158,6 +159,8 @@ export default function StoryPage({ params }: { params: Promise<{ id: string }> 
       <div className="prose prose-lg text-gray-700 font-serif leading-relaxed whitespace-pre-wrap border-l-2 border-accent/20 pl-6 mb-12">
         {storyData.story}
       </div>
+
+      <MedicalDisclaimer variant="compact" className="mb-4" />
 
       <div className="mt-16 pt-8 border-t border-gray-100">
         <h3 className="text-sm font-medium text-gray-500 mb-4 uppercase tracking-wide block">React to this story</h3>

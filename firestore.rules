@@ -1,0 +1,189 @@
+rules_version = '2';
+
+// Beyond the Pain: Firestore security rules.
+//
+// Principles:
+//  - The public can only read content whose status is 'published'. Documents
+//    created before statuses existed (no status field) are treated as published
+//    for single-document reads; list queries must filter on status == 'published'.
+//  - Visitors may submit stories and resources, but only as 'pending'. Nothing a
+//    visitor writes goes live without an admin approving it (comments excepted:
+//    they publish immediately and admins can archive them).
+//  - Admins are the users that have a document at /admins/{uid}. Those documents
+//    are created by hand in the Firebase console, never from the client.
+//  - Everything not matched below is denied.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isPublished(data) {
+      return data.get('status', 'published') == 'published';
+    }
+
+    function isText(v, minLen, maxLen) {
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
+    }
+
+    function optionalText(d, key, maxLen) {
+      return d.get(key, null) == null || isText(d[key], 0, maxLen);
+    }
+
+    // Media must be a Vercel Blob file inside this submission's own folder,
+    // e.g. https://<store>.public.blob.vercel-storage.com/stories/<docId>/<uuid>.jpg
+    function isMediaUrl(u, kind, docId, exts) {
+      return u is string
+        && u.size() < 500
+        && docId.matches('^[A-Za-z0-9]{20}$') // auto-IDs only, so the ID can't alter the pattern
+        && u.matches('^https://[a-z0-9]+[.]public[.]blob[.]vercel-storage[.]com/' + kind + '/' + docId
+            + '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](' + exts + ')$');
+    }
+
+    // Rules cannot loop, so check each of the (at most 4) image URLs explicitly.
+    function validMediaUrls(d, kind, docId) {
+      let m = d.get('mediaUrls', null);
+      return m == null || (
+        m is list && m.size() <= 4
+        && (m.size() < 1 || isMediaUrl(m[0], kind, docId, 'jpg'))
+        && (m.size() < 2 || isMediaUrl(m[1], kind, docId, 'jpg'))
+        && (m.size() < 3 || isMediaUrl(m[2], kind, docId, 'jpg'))
+        && (m.size() < 4 || isMediaUrl(m[3], kind, docId, 'jpg'))
+      );
+    }
+
+    function validVideoUrl(d, kind, docId) {
+      return d.get('videoUrl', null) == null || isMediaUrl(d.videoUrl, kind, docId, 'mp4|webm');
+    }
+
+    // Fields every new public submission must carry.
+    function validSubmissionMeta(d) {
+      return d.status == 'pending'
+        && d.createdAt == request.time
+        && d.consentGiven == true;
+    }
+
+    // ---------- admins ----------
+
+    match /admins/{uid} {
+      // An admin may confirm their own admin record; nobody can write here from a client.
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    // ---------- moderation log (append-only) ----------
+
+    match /moderationLog/{entryId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.adminUid == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.action in ['approve', 'reject', 'archive', 'backfill']
+        && isText(request.resource.data.targetPath, 1, 500)
+        && optionalText(request.resource.data, 'reason', 2000);
+      allow update, delete: if false;
+    }
+
+    // ---------- stories ----------
+
+    match /stories/{storyId} {
+
+      function validNewStory(d) {
+        return d.keys().hasOnly([
+            'title', 'category', 'snippet', 'story', 'authorName', 'authorAge',
+            'mediaUrls', 'videoUrl', 'status', 'createdAt', 'consentGiven'
+          ])
+          && d.keys().hasAll(['title', 'category', 'snippet', 'story', 'status', 'createdAt', 'consentGiven'])
+          && validSubmissionMeta(d)
+          && isText(d.title, 1, 200)
+          && d.category in ['Patient', 'Caregiver', 'Observer']
+          && isText(d.story, 1, 50000)
+          && isText(d.snippet, 0, 400)
+          && optionalText(d, 'authorName', 80)
+          && optionalText(d, 'authorAge', 40)
+          && validMediaUrls(d, 'stories', storyId)
+          && validVideoUrl(d, 'stories', storyId);
+      }
+
+      // A public reaction may raise exactly one counter by exactly one, and nothing else.
+      // (Per-visitor de-duplication arrives with anonymous sign-in in a later phase.)
+      function isSingleReaction() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return isPublished(resource.data)
+          && changed.size() == 1
+          && changed.hasOnly(['empathyCount', 'strengthCount'])
+          && (!changed.hasAny(['empathyCount'])
+              || request.resource.data.empathyCount == resource.data.get('empathyCount', 0) + 1)
+          && (!changed.hasAny(['strengthCount'])
+              || request.resource.data.strengthCount == resource.data.get('strengthCount', 0) + 1);
+      }
+
+      // Direct links: legacy documents without a status count as published.
+      // Queries: must explicitly filter on status == 'published' (no legacy fallback),
+      // otherwise an unfiltered query could return pending or archived content.
+      allow get: if isPublished(resource.data) || isAdmin();
+      allow list: if resource.data.status == 'published' || isAdmin();
+      allow create: if validNewStory(request.resource.data);
+      allow update: if isAdmin() || isSingleReaction();
+      allow delete: if isAdmin();
+
+      match /comments/{commentId} {
+        function validNewComment(d) {
+          return d.keys().hasOnly(['authorName', 'content', 'createdAt', 'status'])
+            && d.keys().hasAll(['authorName', 'content', 'createdAt', 'status'])
+            && d.status == 'published'
+            && d.createdAt == request.time
+            && isText(d.authorName, 1, 80)
+            && isText(d.content, 1, 2000)
+            && isPublished(get(/databases/$(database)/documents/stories/$(storyId)).data);
+        }
+
+        allow get: if isPublished(resource.data) || isAdmin();
+        allow list: if resource.data.status == 'published' || isAdmin();
+        allow create: if validNewComment(request.resource.data);
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // Admin-only collection-group access (archived-comments view, legacy backfill).
+    match /{path=**}/comments/{commentId} {
+      allow read: if isAdmin();
+    }
+
+    // ---------- resources ----------
+
+    match /resources/{resourceId} {
+
+      function validNewResource(d) {
+        return d.keys().hasOnly([
+            'title', 'category', 'sentiment', 'content', 'authorName',
+            'mediaUrls', 'videoUrl', 'status', 'createdAt', 'consentGiven'
+          ])
+          && d.keys().hasAll(['title', 'category', 'content', 'status', 'createdAt', 'consentGiven'])
+          && validSubmissionMeta(d)
+          && isText(d.title, 1, 200)
+          && d.category in ['Treatment', 'Hospital', 'Lifestyle', 'General']
+          // Negative reviews of named providers ('Wary') are no longer accepted from the public.
+          && (d.get('sentiment', null) == null || d.sentiment == 'Recommended')
+          && isText(d.content, 1, 10000)
+          && optionalText(d, 'authorName', 80)
+          && validMediaUrls(d, 'resources', resourceId)
+          && validVideoUrl(d, 'resources', resourceId);
+      }
+
+      allow get: if isPublished(resource.data) || isAdmin();
+      allow list: if resource.data.status == 'published' || isAdmin();
+      allow create: if validNewResource(request.resource.data);
+      allow update, delete: if isAdmin();
+    }
+  }
+}

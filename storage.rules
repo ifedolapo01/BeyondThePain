@@ -1,0 +1,44 @@
+rules_version = '2';
+
+// Beyond the Pain: Cloud Storage security rules.
+//
+//  - Uploads are only accepted under stories/{docId}/ and resources/{docId}/,
+//    with a random (UUID) file name, an allowed content type and a size limit.
+//  - Files can never be overwritten. Only admins can delete them.
+//  - Media is publicly readable: published stories embed it, and file names are
+//    random UUIDs, so files of pending submissions cannot be guessed.
+//
+// The admin check reads Firestore. The first deploy will ask to grant Storage
+// permission to read Firestore: accept it.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAdmin() {
+      return request.auth != null
+        && firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
+    }
+
+    function isImage() {
+      return request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp']
+        && request.resource.size <= 5 * 1024 * 1024;
+    }
+
+    function isVideo() {
+      return request.resource.contentType in ['video/mp4', 'video/webm']
+        && request.resource.size <= 50 * 1024 * 1024;
+    }
+
+    match /{kind}/{docId}/{fileName} {
+      allow read: if kind in ['stories', 'resources'];
+
+      allow create: if resource == null
+        && kind in ['stories', 'resources']
+        && fileName.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|png|webp|mp4|webm)$')
+        && (isImage() || isVideo());
+
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+  }
+}
