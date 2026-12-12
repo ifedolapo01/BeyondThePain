@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { collection, addDoc, query, orderBy, onSnapshot, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, query, orderBy, onSnapshot, serverTimestamp, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
+import { STATUS } from '@/lib/moderation';
 
 interface Comment {
   id: string;
@@ -20,27 +21,31 @@ export default function CommentSection({ storyId }: { storyId: string }) {
   const [authorName, setAuthorName] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [postError, setPostError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!storyId) return;
 
     const commentsRef = collection(db, "stories", storyId, "comments");
-    const q = query(commentsRef, orderBy("createdAt", "desc"));
+    const q = query(commentsRef, where("status", "==", STATUS.published), orderBy("createdAt", "desc"));
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const fetchedComments = snapshot.docs
-        .map(doc => {
-          const data = doc.data();
-          return {
-            id: doc.id,
-            authorName: data.authorName as string,
-            content: data.content as string,
-            createdAt: data.createdAt ?? null,
-            status: data.status as string | undefined,
-          } as Comment;
-        })
-        .filter(comment => comment.status !== 'archived');
+      const fetchedComments = snapshot.docs.map(doc => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          authorName: data.authorName as string,
+          content: data.content as string,
+          createdAt: data.createdAt ?? null,
+          status: data.status as string | undefined,
+        } as Comment;
+      });
       setComments(fetchedComments);
+      setLoading(false);
+    }, (error) => {
+      console.error("Error loading comments:", error);
+      setLoadError(true);
       setLoading(false);
     });
 
@@ -52,18 +57,22 @@ export default function CommentSection({ storyId }: { storyId: string }) {
     if (!newComment.trim() || isSubmitting) return;
 
     setIsSubmitting(true);
+    setPostError(null);
     try {
       const commentsRef = collection(db, "stories", storyId, "comments");
       await addDoc(commentsRef, {
         authorName: authorName.trim() || "Anonymous",
         content: newComment.trim(),
+        status: STATUS.published,
         createdAt: serverTimestamp(),
       });
       setNewComment("");
       setAuthorName("");
     } catch (error) {
       console.error("Error adding comment:", error);
-      alert("Failed to post comment. Please try again.");
+      setPostError(navigator.onLine
+        ? "Your comment couldn't be posted. Please keep it under 2,000 characters and try again."
+        : "You appear to be offline. Reconnect and try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -102,20 +111,31 @@ export default function CommentSection({ storyId }: { storyId: string }) {
                 Please keep comments supportive and respectful. Insulting or demeaning language will not be tolerated.
               </p>
             </div>
+            <label htmlFor="comment-name" className="sr-only">Your name (optional)</label>
             <input
+              id="comment-name"
               type="text"
+              maxLength={80}
               placeholder="Your Name (Optional)"
               className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-accent/20 focus:border-accent outline-none transition-all text-sm"
               value={authorName}
               onChange={(e) => setAuthorName(e.target.value)}
             />
+            <label htmlFor="comment-body" className="sr-only">Your comment</label>
             <textarea
+              id="comment-body"
               placeholder="Write a supportive comment..."
               required
+              maxLength={2000}
               className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl h-24 resize-none focus:ring-2 focus:ring-accent/20 focus:border-accent outline-none transition-all text-sm"
               value={newComment}
               onChange={(e) => setNewComment(e.target.value)}
             />
+            <div aria-live="assertive">
+              {postError && (
+                <p className="text-sm text-red-700 bg-red-50 border border-red-100 rounded-xl p-3">{postError}</p>
+              )}
+            </div>
             <div className="flex justify-end">
               <button
                 type="submit"
@@ -134,6 +154,8 @@ export default function CommentSection({ storyId }: { storyId: string }) {
             <div className="flex justify-center py-8">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-accent/20"></div>
             </div>
+          ) : loadError ? (
+            <p role="alert" className="text-center py-8 text-gray-600">Comments couldn&apos;t be loaded right now.</p>
           ) : comments.length === 0 ? (
             <div className="text-center py-12 bg-white rounded-3xl border border-dashed border-gray-200">
               <p className="text-gray-400 font-medium">No comments yet. Be the first to offer support.</p>

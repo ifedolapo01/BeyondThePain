@@ -1,15 +1,18 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { collection, getDocs, query, orderBy } from 'firebase/firestore';
+import { collection, getDocs, query, orderBy, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { motion, AnimatePresence } from 'framer-motion';
 import ResourceCard, { Resource } from '@/components/ResourceCard';
 import Link from 'next/link';
+import { STATUS } from '@/lib/moderation';
+import MedicalDisclaimer from '@/components/MedicalDisclaimer';
 
 export default function ResourcesPage() {
   const [resources, setResources] = useState<Resource[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [activeCategory, setActiveCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -18,18 +21,16 @@ export default function ResourcesPage() {
   useEffect(() => {
     const fetchResources = async () => {
       try {
-        const q = query(collection(db, "resources"), orderBy("createdAt", "desc"));
+        const q = query(collection(db, "resources"), where("status", "==", STATUS.published), orderBy("createdAt", "desc"));
         const querySnapshot = await getDocs(q);
         const fetchedResources: Resource[] = [];
         querySnapshot.forEach((doc) => {
-          const data = doc.data();
-          if (data.status !== 'archived') {
-            fetchedResources.push({ id: doc.id, ...data } as Resource);
-          }
+          fetchedResources.push({ id: doc.id, ...doc.data() } as Resource);
         });
         setResources(fetchedResources);
       } catch (error) {
         console.error("Error fetching resources:", error);
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
@@ -88,6 +89,8 @@ export default function ResourcesPage() {
         </div>
       </motion.div>
 
+      <MedicalDisclaimer className="max-w-3xl mx-auto mb-10" />
+
       {/* Category Filter */}
       <motion.div 
         initial={{ opacity: 0 }}
@@ -113,6 +116,14 @@ export default function ResourcesPage() {
       {loading ? (
         <div className="flex justify-center items-center py-24">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#008080]"></div>
+        </div>
+      ) : loadError ? (
+        <div role="alert" className="text-center py-20 bg-white rounded-3xl border border-gray-200">
+          <h3 className="text-xl font-bold text-gray-900 mb-2">We couldn&apos;t load the hub right now</h3>
+          <p className="text-gray-600 mb-6">Please check your connection and try again.</p>
+          <button onClick={() => window.location.reload()} className="text-[#008080] font-bold hover:underline">
+            Try again
+          </button>
         </div>
       ) : filteredResources.length > 0 ? (
         <motion.div 
@@ -161,6 +172,7 @@ export default function ResourcesPage() {
       <div className="fixed bottom-8 right-8 z-40 md:hidden">
         <Link 
           href="/submit?type=resource"
+          aria-label="Share a tip or resource"
           className="w-14 h-14 rounded-full bg-[#008080] text-white flex items-center justify-center shadow-xl shadow-[#008080]/40 text-2xl"
         >
           +
