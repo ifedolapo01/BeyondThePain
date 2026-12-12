@@ -30,6 +30,7 @@ NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run dev
 - Older stories keep their original `category` (Patient / Caregiver / Observer). It is shown as Sickle Cell Warrior / Caregiver / Other Perspective, and admins can re-label any story in the admin desk (open a story → *Perspective & topic*).
 - **Topics** live in the `topics` collection and are managed in the admin desk → **Topics** tab (add the 11 suggested ones in one click, rename, reorder, turn on/off).
 - The stories page loads all published stories once and searches/filters/sorts in the browser. This is simple and makes search cover every story; past roughly 500 stories, move to server-side pagination.
+- **Story pages are rendered on the server** (`src/app/stories/[id]/page.tsx`) on every request, reading Firestore's REST API *without signing in*, so the security rules decide what can be shown: pending, rejected and archived stories return a real 404, and a moderation decision applies to the very next view (nothing is cached). The story text, title and link-preview tags arrive with the HTML; reactions, comments, saving and related stories load in the browser as before. Signed-in admins following a link to a hidden story get a read-only preview (`not-found.tsx`), loaded with their own credentials. Published stories are listed in `sitemap.xml` (refreshed hourly).
 - Unfinished stories are saved as drafts in the contributor's own browser (no account needed).
 
 ## Community engagement

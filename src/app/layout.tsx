@@ -23,9 +23,10 @@ export const metadata: Metadata = {
     siteName: 'Beyond the Pain',
     images: [
       {
-        url: '/logo.png', // Assuming logo.png is in public folder
-        width: 800,
-        height: 600,
+        url: '/logo.png',
+        width: 1024,
+        height: 558,
+        alt: 'Beyond the Pain',
       },
     ],
     locale: 'en_US',

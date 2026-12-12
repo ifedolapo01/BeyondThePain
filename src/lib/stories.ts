@@ -107,5 +107,7 @@ export async function fetchTopics({ activeOnly }: { activeOnly: boolean }): Prom
 
 export function formatDate(ms: number | null): string | null {
   if (!ms) return null;
-  return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  // Fixed locale and time zone: the story page is rendered on the server, and the
+  // same date must read the same there and in every visitor's browser.
+  return new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
