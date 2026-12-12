@@ -30,15 +30,24 @@ function withKey(url: string): string {
   return useEmulators ? url : `${url}${url.includes("?") ? "&" : "?"}key=${firebaseConfig.apiKey}`;
 }
 
+let appCheckRetryAfter = 0;
+async function appCheckTokenOrNull(): Promise<string | null> {
+  if (Date.now() < appCheckRetryAfter) return null;
+  try {
+    return await serverAppCheckToken();
+  } catch (e) {
+    appCheckRetryAfter = Date.now() + 5 * 60 * 1000; // don't retry on every request
+    console.error("App Check token unavailable; reading Firestore without one:", (e as Error).message);
+    return null;
+  }
+}
+
 async function request(url: string, init: RequestInit & { next?: { revalidate?: number } }): Promise<Response> {
   // Once App Check is enforced on Firestore, every request needs a token. If App Check
-  // is set up but a token can't be had, say "unavailable", never "not public".
-  let appCheck: string | null;
-  try {
-    appCheck = await serverAppCheckToken();
-  } catch (e) {
-    throw new FirestoreUnavailableError(`App Check token unavailable: ${(e as Error).message}`);
-  }
+  // is set up but a token can't be had (e.g. a bad FIREBASE_SERVICE_ACCOUNT), read
+  // without one: that still works until enforcement is switched on, so a setup
+  // mistake shows in the logs instead of taking pages down.
+  const appCheck = await appCheckTokenOrNull();
   const headers = new Headers(init.headers);
   if (appCheck) headers.set("X-Firebase-AppCheck", appCheck);
   try {
