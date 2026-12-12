@@ -66,7 +66,7 @@ export async function toggleReaction(storyId: string, reaction: ReactionId, on: 
 
 // ---------- Bookmarks ----------
 
-export type BookmarkKind = "story" | "resource";
+export type BookmarkKind = "story" | "resource" | "library";
 
 export interface Bookmark {
   id: string;
