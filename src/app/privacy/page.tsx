@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SITE } from "@/lib/site";
+import { recaptchaEnterpriseSiteKey } from "@/lib/firebase-config";
 
 export const metadata: Metadata = {
   title: "Privacy | Beyond the Pain",
@@ -120,6 +121,26 @@ export default function PrivacyPage() {
           security and reliability. We don&apos;t use advertising or analytics trackers on this site.
         </p>
       </section>
+
+      {recaptchaEnterpriseSiteKey && (
+        <section className="mb-10">
+          <h2 className="text-2xl font-bold text-gray-900 mb-3">Protection against automated abuse</h2>
+          <p>
+            To stop scripts from flooding the site with fake submissions, reactions or reports, we use Firebase App
+            Check with Google reCAPTCHA Enterprise. It runs quietly in the background (you won&apos;t be asked to
+            solve a puzzle) and sends information about your device and browser to Google to check that a real
+            browser is using this website. Google&apos;s{" "}
+            <a href="https://policies.google.com/privacy" className="text-accent underline" rel="noopener noreferrer" target="_blank">
+              Privacy Policy
+            </a>{" "}
+            and{" "}
+            <a href="https://policies.google.com/terms" className="text-accent underline" rel="noopener noreferrer" target="_blank">
+              Terms of Service
+            </a>{" "}
+            apply to it. We use it only for this protection.
+          </p>
+        </section>
+      )}
 
       <section className="mb-10">
         <h2 className="text-2xl font-bold text-gray-900 mb-3">Removing your content</h2>

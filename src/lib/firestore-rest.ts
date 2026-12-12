@@ -10,6 +10,7 @@
  */
 import { activeProjectId, firebaseConfig, useEmulators } from "./firebase-config";
 import { decodeFields, isSafeDocId, type RestValue } from "./firestore-decode";
+import { serverAppCheckToken } from "./app-check-server";
 
 const ROOT = useEmulators
   ? `http://127.0.0.1:8080/v1/projects/${activeProjectId}/databases/(default)/documents`
@@ -30,8 +31,18 @@ function withKey(url: string): string {
 }
 
 async function request(url: string, init: RequestInit & { next?: { revalidate?: number } }): Promise<Response> {
+  // Once App Check is enforced on Firestore, every request needs a token. If App Check
+  // is set up but a token can't be had, say "unavailable", never "not public".
+  let appCheck: string | null;
   try {
-    return await fetch(withKey(url), { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    appCheck = await serverAppCheckToken();
+  } catch (e) {
+    throw new FirestoreUnavailableError(`App Check token unavailable: ${(e as Error).message}`);
+  }
+  const headers = new Headers(init.headers);
+  if (appCheck) headers.set("X-Firebase-AppCheck", appCheck);
+  try {
+    return await fetch(withKey(url), { ...init, headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (e) {
     throw new FirestoreUnavailableError(`Firestore request failed: ${(e as Error).message}`);
   }
@@ -45,7 +56,14 @@ async function request(url: string, init: RequestInit & { next?: { revalidate?: 
 export async function getPublicDocument(collection: string, id: string): Promise<Record<string, unknown> | null> {
   if (!isSafeDocId(id)) return null;
   const res = await request(`${ROOT}/${collection}/${id}`, { cache: "no-store" });
-  if (res.status === 404 || res.status === 403) return null;
+  if (res.status === 404) return null;
+  if (res.status === 403) {
+    // Normally the rules saying "not public". Anything else (e.g. App Check refusing
+    // the request) is logged so a misconfiguration doesn't hide as "story not found".
+    const message = await res.text().catch(() => "");
+    if (!/insufficient permissions/i.test(message)) console.error(`Firestore refused ${collection}/${id}:`, message.slice(0, 300));
+    return null;
+  }
   if (!res.ok) throw new FirestoreUnavailableError(`Firestore answered ${res.status}`);
   const json = (await res.json()) as { fields?: Record<string, RestValue> };
   return decodeFields(json.fields ?? {});
