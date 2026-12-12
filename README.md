@@ -207,7 +207,7 @@ App Check makes Firebase accept only requests that come from this website, not f
 - Leave enforcement for *Authentication* off for now; Firestore is what needs protecting.
 - Vercel *preview* deployments use other domains that aren't on the reCAPTCHA key, so once Firestore is enforced, previews can't load data. Production is unaffected.
 - Local development uses the emulators, where App Check is always off.
-- If the server key is wrong or revoked, story pages show "We couldn't load this story" (never a false "not found") and Vercel's logs say why.
+- If the server key is wrong or revoked, the server logs "App Check token unavailable" and reads without a token, so pages keep working until App Check is enforced on Firestore. Fix the key before enforcing.
 - The privacy page gains a short reCAPTCHA notice automatically once the site key is set.
 
 ## Privacy
