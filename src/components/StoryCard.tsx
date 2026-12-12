@@ -27,6 +27,11 @@ export default function StoryCard({ story, topicName }: Props) {
         className="group h-full flex flex-col bg-white border border-gray-100 p-6 rounded-2xl shadow-sm transition-all duration-300 hover:shadow-md hover:border-gray-200 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
       >
         <div className="flex flex-wrap items-center gap-2 mb-3">
+          {story.featured && (
+            <span className="text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full">
+              Community highlight
+            </span>
+          )}
           <span className="text-xs font-semibold text-accent bg-accent/5 px-2.5 py-1 rounded-full">
             {contributorLabel(story.contributorType)}
           </span>

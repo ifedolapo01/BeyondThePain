@@ -5,6 +5,7 @@ import FeaturedStories from "@/components/FeaturedStories";
 import ImpactDashboard from "@/components/ImpactDashboard";
 import Carousel from "@/components/Carousel";
 import TopicGrid from "@/components/TopicGrid";
+import PromptCard from "@/components/PromptCard";
 import { motion } from "framer-motion";
 import { CONTRIBUTOR_TYPES } from "@/lib/taxonomy";
 
@@ -101,18 +102,12 @@ export default function Home() {
           <ImpactDashboard />
         </section>
 
-        {/* Story of the week */}
+        {/* Community highlights (moderator-featured stories) */}
         <section className="w-full" aria-labelledby="featured-heading">
-          <div className="flex items-center justify-between mb-8">
-            <h2 id="featured-heading" className="text-3xl font-bold tracking-tight text-accent">
-              Story of the Week
-            </h2>
-            <Link href="/stories" className="text-sm font-semibold text-accent hover:text-accent-hover">
-              View all &rarr;
-            </Link>
-          </div>
           <FeaturedStories />
         </section>
+
+        <PromptCard />
 
         <TopicGrid />
 

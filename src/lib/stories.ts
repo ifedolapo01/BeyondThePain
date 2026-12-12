@@ -23,7 +23,9 @@ export interface StorySummary {
   authorAge: string | null;
   createdAtMs: number | null;
   readingMinutes: number;
+  /** Current reactions plus earlier Empathy/Strength reactions. */
   reactionTotal: number;
+  featured: boolean;
   hasImages: boolean;
   hasVideo: boolean;
 }
@@ -41,7 +43,8 @@ export function toStorySummary(snap: QueryDocumentSnapshot<DocumentData>): Story
     authorAge: d.authorAge && d.authorAge !== "Prefer not to say" ? d.authorAge : null,
     createdAtMs: d.createdAt?.toMillis ? d.createdAt.toMillis() : null,
     readingMinutes: readingMinutes(story),
-    reactionTotal: (d.empathyCount || 0) + (d.strengthCount || 0),
+    reactionTotal: (d.reactionTotal || 0) + (d.empathyCount || 0) + (d.strengthCount || 0),
+    featured: d.featured === true,
     hasImages: Array.isArray(d.mediaUrls) && d.mediaUrls.length > 0,
     hasVideo: Boolean(d.videoUrl),
   };
