@@ -32,6 +32,16 @@ NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run dev
 - The stories page loads all published stories once and searches/filters/sorts in the browser. This is simple and makes search cover every story; past roughly 500 stories, move to server-side pagination.
 - Unfinished stories are saved as drafts in the contributor's own browser (no account needed).
 
+## Community engagement
+
+- **Reactions** ("I Relate", "This Helped Me", "Thank You for Sharing", "Sending Love") and **bookmarks** need no sign-up. The first time a visitor reacts or saves, the site signs them in with a silent anonymous Firebase account. Each visitor can turn each reaction on or off once per story; the rules require the visitor's reaction record and the story's counters to change together, so counts can't be inflated by repeated clicks. Stories show totals only, never who reacted.
+- Saved stories and tips live under `users/{uid}/bookmarks` and are visible only to that browser (the **Saved** page). Clearing browser data loses them.
+- **Community highlights**: admins feature or unfeature published stories in the admin desk (Published view → *Feature*). The homepage shows up to three, newest featured first, and falls back to the latest story when none are featured. Each change is logged in `moderationLog`.
+- **Writing prompts** live in the `prompts` collection and are managed in the admin desk → **Prompts** tab. The homepage shows one active prompt per day; contributors can answer any active prompt, and the story links back to it.
+- Older Empathy/Strength reaction counts are kept and included in totals.
+- Not included, on purpose: leaderboards, streaks and per-contributor milestones (contributors are anonymous, and the site avoids competitive mechanics).
+- Known limit: someone scripting many anonymous accounts could react once per account. Firebase App Check would close that gap later.
+
 ## Content moderation model
 
 | Content | Who can create | Goes live |
@@ -85,6 +95,12 @@ Public pages now only show content whose `status` is `published`, and existing c
    - New indexes can take a few minutes to build; public lists may briefly show an error until they finish.
 4. **Run the one-time setup:** sign in at `/admin`. A yellow "One-time setup" card shows how much existing content needs updating. Click **Update**. Existing stories, resources and comments are marked as published; legacy negative hospital reviews move to **Pending** for review. Nothing is deleted.
 
+## Deploying the Phase 2 changes
+
+1. Firebase console → **Authentication** → **Sign-in method** → enable **Anonymous**. Without it, reacting and saving show a friendly "not available" message.
+2. Deploy the rules and indexes together with the code: `npx firebase deploy --only firestore:rules,firestore:indexes` (adds the featured-stories index).
+3. In the admin desk → **Prompts**, add the suggested prompts (or your own). The homepage prompt card stays hidden until at least one is active.
+
 ## Photo and video uploads (Vercel Blob)
 
 Firebase Storage needs the paid Blaze plan (since February 2026), so new uploads go to **Vercel Blob** on the free Hobby allowance instead. On Hobby, going over the allowance **blocks Blob access for the rest of the 30-day period rather than billing you**. Check the current limits under Storage → your Blob store → Usage in the Vercel dashboard.
@@ -110,6 +126,7 @@ Photos uploaded before this change live in the old Firebase Storage bucket, whic
 
 - Contributors don't need an account and aren't asked for an email.
 - Photos are re-encoded in the browser before upload, which removes location (GPS), camera and date metadata; all uploads get random file names. Videos are uploaded as-is (contributors are warned).
+- Reacting or saving creates an anonymous browser ID; it is never created just by visiting.
 - See `/privacy` and `/guidelines` on the site.
 
 ## License

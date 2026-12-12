@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { collection, getAggregateFromServer, getCountFromServer, query, sum, count, where } from "firebase/firestore";
+import { collection, getAggregateFromServer, getCountFromServer, query, sum, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { motion } from "framer-motion";
 import { STATUS } from "@/lib/moderation";
@@ -22,17 +22,19 @@ export default function ImpactDashboard() {
         const publishedStories = query(collection(db, "stories"), where("status", "==", STATUS.published));
         const publishedResources = query(collection(db, "resources"), where("status", "==", STATUS.published));
 
-        const [storyAgg, resourceCount] = await Promise.all([
-          getAggregateFromServer(publishedStories, {
-            stories: count(),
-            empathy: sum("empathyCount"),
-            strength: sum("strengthCount"),
-          }),
+        // Each aggregation runs on its own: when count() and sum()s share one query, Firestore only
+        // counts documents that contain every summed field, which would leave out newer stories.
+        const sumOf = async (field: string) =>
+          (await getAggregateFromServer(publishedStories, { total: sum(field) })).data().total || 0;
+        const [storyCount, empathy, strength, reactions, resourceCount] = await Promise.all([
+          getCountFromServer(publishedStories).then((r) => r.data().count),
+          sumOf("empathyCount"),
+          sumOf("strengthCount"),
+          sumOf("reactionTotal"),
           getCountFromServer(publishedResources),
         ]);
 
-        const storyCount = storyAgg.data().stories;
-        const supportCount = (storyAgg.data().empathy || 0) + (storyAgg.data().strength || 0);
+        const supportCount = empathy + strength + reactions;
         const resourceTotal = resourceCount.data().count;
 
         setStats({

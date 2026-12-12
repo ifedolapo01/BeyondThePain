@@ -20,6 +20,7 @@ function StoriesBrowser() {
 
   const topic = params.get("topic") ?? "";
   const type = params.get("type") ?? "";
+  const featuredOnly = params.get("featured") === "1";
   const sort: Sort = params.get("sort") === "appreciated" ? "appreciated" : "newest";
   const [searchInput, setSearchInput] = useState(params.get("q") ?? "");
   const search = searchInput.trim().toLowerCase();
@@ -72,6 +73,7 @@ function StoriesBrowser() {
     const filtered = stories.filter((s) => {
       if (topic && s.topic !== topic) return false;
       if (type && s.contributorType !== type) return false;
+      if (featuredOnly && !s.featured) return false;
       if (search) {
         const haystack = `${s.title} ${s.excerpt} ${s.authorName} ${topicNames.get(s.topic ?? "") ?? ""}`.toLowerCase();
         if (!haystack.includes(search)) return false;
@@ -82,9 +84,9 @@ function StoriesBrowser() {
       return [...filtered].sort((a, b) => b.reactionTotal - a.reactionTotal || (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
     }
     return filtered; // already newest first
-  }, [stories, topic, type, search, sort, topicNames]);
+  }, [stories, topic, type, featuredOnly, search, sort, topicNames]);
 
-  const activeFilters = Boolean(topic || type || search);
+  const activeFilters = Boolean(topic || type || featuredOnly || search);
   const clearAll = () => {
     setSearchInput("");
     setVisible(PAGE_SIZE);
@@ -181,8 +183,18 @@ function StoriesBrowser() {
               {results.length} {results.length === 1 ? "story" : "stories"}
               {topic && topicNames.get(topic) ? ` on ${topicNames.get(topic)}` : ""}
               {type ? ` · shared by: ${contributorLabel(type)}` : ""}
+              {featuredOnly ? " · community highlights only" : ""}
               {search ? ` matching “${searchInput.trim()}”` : ""}
             </p>
+            <label className="inline-flex items-center gap-2 text-sm font-semibold text-gray-800 cursor-pointer">
+              <input
+                type="checkbox"
+                className="w-4 h-4 accent-accent"
+                checked={featuredOnly}
+                onChange={(e) => setParam("featured", e.target.checked ? "1" : "")}
+              />
+              Community highlights only
+            </label>
             {activeFilters && (
               <button onClick={clearAll} className="text-sm font-semibold text-accent hover:underline">
                 Clear filters

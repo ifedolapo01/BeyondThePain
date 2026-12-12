@@ -59,6 +59,22 @@ export default function PrivacyPage() {
         </ul>
       </section>
 
+      <section className="mb-10">
+        <h2 className="text-2xl font-bold text-gray-900 mb-3">Reactions and saved items</h2>
+        <p className="mb-3">
+          The first time you react to a story or save something, your browser is given a random anonymous ID.
+          It isn&apos;t linked to your name, email or device, and we don&apos;t create it just because you visit.
+        </p>
+        <ul className="list-disc pl-6 space-y-2">
+          <li>Your reactions and saved items are tied to that ID. Only you can see which stories you reacted to or saved.</li>
+          <li>Stories show how many people reacted in total, never who reacted.</li>
+          <li>
+            Clearing your browser data, or using another browser or device, starts a new ID. Reactions and saved items from
+            the old one can&apos;t be recovered.
+          </li>
+        </ul>
+      </section>
+
       {SITE.mediaUploadsEnabled && <section className="mb-10">
         <h2 className="text-2xl font-bold text-gray-900 mb-3">Photos and videos</h2>
         <p className="mb-3">
