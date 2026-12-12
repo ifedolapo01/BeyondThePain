@@ -20,8 +20,12 @@ import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useIdleAuth } from '@/hooks/useIdleAuth';
 import { STATUS, effectiveStatus } from '@/lib/moderation';
+import { contributorLabel, contributorTypeOf, type ContributorTypeId, type Topic } from '@/lib/taxonomy';
+import { fetchTopics } from '@/lib/stories';
+import TopicManager from '@/components/admin/TopicManager';
+import StoryClassifier from '@/components/admin/StoryClassifier';
 
-type Tab = 'stories' | 'resources' | 'comments';
+type Tab = 'stories' | 'resources' | 'comments' | 'topics';
 type ViewMode = 'pending' | 'active' | 'archived';
 type ModerationAction = 'approve' | 'reject' | 'archive';
 type AdminState = 'checking' | 'admin' | 'not-admin';
@@ -47,6 +51,8 @@ interface ModerateItem {
   moderationReason?: string;
   category?: string;
   sentiment?: string;
+  contributorType?: ContributorTypeId;
+  topic?: string | null;
   isComment?: boolean;
   parentStoryId?: string;
   createdAt?: { seconds: number } | null;
@@ -71,6 +77,7 @@ export default function AdminDashboard() {
   const [isBackfilling, setIsBackfilling] = useState(false);
   const [backfillResult, setBackfillResult] = useState<string | null>(null);
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
+  const [topics, setTopics] = useState<Topic[]>([]);
   const [items, setItems] = useState<ModerateItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isFetching, setIsFetching] = useState(false);
@@ -114,6 +121,7 @@ export default function AdminDashboard() {
 
   // Declared before effects to satisfy react-hooks/immutability
   const fetchData = useCallback(async () => {
+    if (activeTab === 'topics') return;
     setIsFetching(true);
     setFetchError(null);
     try {
@@ -169,6 +177,8 @@ export default function AdminDashboard() {
               authorName: data.authorName as string | undefined,
               status: data.status as string | undefined,
               moderationReason: data.moderationReason as string | undefined,
+              contributorType: activeTab === 'stories' ? contributorTypeOf(data) : undefined,
+              topic: activeTab === 'stories' ? ((data.topic as string | undefined) ?? null) : undefined,
               category: data.category as string | undefined,
               sentiment: data.sentiment as string | undefined,
               createdAt: data.createdAt as { seconds: number } | null | undefined,
@@ -228,6 +238,12 @@ export default function AdminDashboard() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchData();
   }, [adminState, activeTab, viewMode, fetchData]);
+
+  // Topic labels for the story list and the perspective/topic editor.
+  useEffect(() => {
+    if (adminState !== 'admin' || activeTab === 'topics') return;
+    fetchTopics({ activeOnly: false }).then(setTopics).catch(e => console.error('Topics failed to load:', e));
+  }, [adminState, activeTab]);
 
   // Find content created before publication statuses existed.
   const scanLegacy = useCallback(async () => {
@@ -460,7 +476,7 @@ export default function AdminDashboard() {
           {/* Admin Search Bar */}
           <div className="mt-6 max-w-md relative group">
             <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-              <svg className="h-4 w-4 text-gray-400 group-focus-within:text-accent transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="h-4 w-4 text-gray-600 group-focus-within:text-accent transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
             </div>
@@ -474,7 +490,7 @@ export default function AdminDashboard() {
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
-                className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
+                className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-600 hover:text-gray-600"
               >
                 <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -487,7 +503,7 @@ export default function AdminDashboard() {
         <div className="flex items-center gap-4 bg-white p-2 rounded-2xl border border-gray-100 shadow-sm transition-all hover:shadow-md h-fit">
           <div className="hidden sm:block text-right px-2">
             <p className="text-xs font-bold text-gray-900">{user.email}</p>
-            <p className="text-[10px] text-gray-400 uppercase tracking-widest font-black">Admin Access</p>
+            <p className="text-[10px] text-gray-600 uppercase tracking-widest font-black">Admin Access</p>
           </div>
 
           <div className={`px-4 py-2.5 rounded-xl text-[10px] font-black transition-all border ${
@@ -527,9 +543,18 @@ export default function AdminDashboard() {
               {tab.charAt(0).toUpperCase() + tab.slice(1)}
             </button>
           ))}
+          <button
+            onClick={() => { setActiveTab('topics'); setExpandedItemId(null); }}
+            className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all ${
+              activeTab === 'topics' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-800'
+            }`}
+          >
+            Topics
+          </button>
           </div>
 
           {/* View Mode Toggle */}
+          {activeTab !== 'topics' && (
           <div className="flex bg-white items-center p-1 rounded-2xl border border-gray-100 shadow-sm w-fit">
           <button
             onClick={() => { if (activeTab === 'comments') setActiveTab('stories'); setViewMode('pending'); setExpandedItemId(null); }}
@@ -546,7 +571,7 @@ export default function AdminDashboard() {
             className={`px-6 py-2 rounded-xl text-xs font-bold transition-all ${
               viewMode === 'active' 
                 ? 'bg-green-50 text-green-700' 
-                : 'text-gray-400 hover:text-gray-600'
+                : 'text-gray-600 hover:text-gray-600'
             }`}
           >
             Published
@@ -556,12 +581,13 @@ export default function AdminDashboard() {
             className={`px-6 py-2 rounded-xl text-xs font-bold transition-all ${
               viewMode === 'archived' 
                 ? 'bg-red-50 text-red-700' 
-                : 'text-gray-400 hover:text-gray-600'
+                : 'text-gray-600 hover:text-gray-600'
             }`}
           >
             Archived &amp; rejected
           </button>
           </div>
+          )}
         </div>
       </div>
 
@@ -594,12 +620,15 @@ export default function AdminDashboard() {
         )}
       </div>
 
-      {/* Content List */}
+      {activeTab === 'topics' ? (
+        <TopicManager />
+      ) : (
+      /* Content List */
       <div className="space-y-4 min-h-[400px]">
         {isFetching ? (
           <div className="bg-white rounded-3xl border border-gray-100 flex flex-col items-center justify-center py-24">
             <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-accent mb-4"></div>
-            <p className="text-gray-400 font-medium">Scanning database...</p>
+            <p className="text-gray-600 font-medium">Scanning database...</p>
           </div>
         ) : fetchError ? (
           <div className="bg-red-50 rounded-3xl border border-red-100 p-12 text-center">
@@ -622,7 +651,7 @@ export default function AdminDashboard() {
         ) : filteredItems.length === 0 ? (
           <div className="bg-white rounded-3xl border border-gray-100 flex flex-col items-center justify-center py-32 text-center px-4">
             <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mb-6">
-              <svg className="w-10 h-10 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-10 h-10 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={searchQuery ? "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" : "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"} />
               </svg>
             </div>
@@ -676,16 +705,22 @@ export default function AdminDashboard() {
                         </span>
                       )}
                       {(item.authorName) && (
-                        <span className="text-xs font-bold text-gray-400">by {item.authorName}</span>
+                        <span className="text-xs font-bold text-gray-600">by {item.authorName}</span>
                       )}
                     </div>
                     
                     {item.isComment && item.parentStoryId && (
-                      <p className="text-[10px] text-gray-400 font-bold mb-2 uppercase tracking-wide">
+                      <p className="text-[10px] text-gray-600 font-bold mb-2 uppercase tracking-wide">
                         Parent Story: <span className="text-gray-600">{item.parentStoryId}</span>
                       </p>
                     )}
                     
+                    {item.contributorType && (
+                      <p className="text-xs font-semibold text-gray-600 mb-1">
+                        {contributorLabel(item.contributorType)}
+                        {item.topic ? ` · ${topics.find(t => t.id === item.topic)?.name ?? item.topic}` : ' · No topic'}
+                      </p>
+                    )}
                     {item.title && <h3 className="text-lg font-bold text-gray-900 mb-2 leading-tight">{item.title}</h3>}
                     <p className={`text-gray-600 text-sm leading-relaxed max-w-3xl ${expandedItemId === item.id ? '' : 'line-clamp-2'}`}>
                       {item.content || item.story || item.snippet}
@@ -745,9 +780,18 @@ export default function AdminDashboard() {
                     >
                       {item.type === 'stories' ? (
                         <div>
+                          {!item.isComment && item.contributorType && (
+                            <StoryClassifier
+                              storyId={item.id}
+                              contributorType={item.contributorType}
+                              topic={item.topic ?? null}
+                              topics={topics}
+                              onSaved={(v) => setItems(prev => prev.map(i => i.id === item.id ? { ...i, ...v } : i))}
+                            />
+                          )}
                           <div className="flex items-center justify-between mb-6">
                             <h4 className="text-sm font-black text-gray-900 uppercase tracking-widest">User Comments</h4>
-                            <span className="text-[10px] text-gray-400 font-bold">{storyComments.length} Total</span>
+                            <span className="text-[10px] text-gray-600 font-bold">{storyComments.length} Total</span>
                           </div>
 
                           {isFetchingComments ? (
@@ -755,7 +799,7 @@ export default function AdminDashboard() {
                               <div className="animate-spin h-6 w-6 border-b-2 border-accent/20 rounded-full"></div>
                             </div>
                           ) : storyComments.length === 0 ? (
-                            <p className="text-gray-400 text-sm italic py-4">No comments found for this story.</p>
+                            <p className="text-gray-600 text-sm italic py-4">No comments found for this story.</p>
                           ) : (
                             <div className="space-y-4">
                               {storyComments.map(comment => (
@@ -797,7 +841,7 @@ export default function AdminDashboard() {
                         </div>
                       ) : (
                         <div className="bg-gray-50/50 p-6 rounded-2xl">
-                          <p className="text-xs text-gray-400 uppercase tracking-widest font-black mb-2">Category: {item.category}</p>
+                          <p className="text-xs text-gray-600 uppercase tracking-widest font-black mb-2">Category: {item.category}</p>
                           <p className="text-gray-700 text-sm leading-relaxed">{item.content}</p>
                         </div>
                       )}
@@ -809,6 +853,7 @@ export default function AdminDashboard() {
           ))
         )}
       </div>
+      )}
 
       {/* Archive Reason Modal */}
       <AnimatePresence>
