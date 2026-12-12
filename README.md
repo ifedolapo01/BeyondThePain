@@ -166,6 +166,36 @@ For local development, run `npx vercel env pull .env.local`, or copy both variab
 
 Photos uploaded before this change live in the old Firebase Storage bucket, which a Spark-plan project can no longer serve. They will show as broken images until the project is upgraded or they are re-uploaded. `storage.rules` is kept for that bucket.
 
+## Firebase App Check (bot protection)
+
+App Check makes Firebase accept only requests that come from this website, not from scripts calling the database directly. It uses invisible reCAPTCHA Enterprise (no puzzles for readers) and works on the free Spark plan. **Nothing changes until the environment variables below are set**, and nothing is blocked until you press *Enforce*, so it can be rolled out safely.
+
+| Variable (Vercel → Settings → Environment Variables) | What it is | Secret? |
+| --- | --- | --- |
+| `NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_SITE_KEY` | reCAPTCHA Enterprise site key; turns App Check on in browsers | No (public by design) |
+| `FIREBASE_SERVICE_ACCOUNT` | Whole JSON of a Firebase service-account key; lets the server's story pages, sitemap and upload check pass App Check | **Yes**: mark it *Sensitive*, never commit it, never prefix with `NEXT_PUBLIC_` |
+| `APP_CHECK_ENFORCE_UPLOADS` | `true` to refuse upload requests without a valid App Check token (step 6) | No |
+
+### Setting it up
+
+**Step-by-step guide with checks and troubleshooting: [docs/app-check-setup.md](docs/app-check-setup.md).** Summary:
+
+1. **Create the reCAPTCHA key.** Google Cloud console → *Security* → *reCAPTCHA* (choose the `beyond-the-pain` project; enable the API if asked) → *Create key*: type **Website**, domain `beyondthepain.vercel.app`, and leave **"Use checkbox challenge" unticked**. Copy the key ID.
+2. **Register it with App Check.** Firebase console → *App Check* → *Apps* → the web app → **reCAPTCHA Enterprise** → paste the key ID → *Save*.
+3. **Create the server key.** Firebase console → ⚙ *Project settings* → *Service accounts* → *Generate new private key*. Keep the downloaded file private (it grants admin access to the project). The site uses it only to obtain App Check tokens; database reads still go through the security rules as an anonymous visitor.
+4. **Add the variables in Vercel** (Production): `NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_SITE_KEY` = the key ID, and `FIREBASE_SERVICE_ACCOUNT` = the entire contents of the JSON file. Redeploy. Then delete the downloaded JSON file from your computer.
+5. **Watch, don't block (a few days).** Firebase console → *App Check* → *APIs* → *Cloud Firestore* shows how many requests are *verified*. Nearly all should be; a few unverified ones are normal (old tabs, blockers, bots).
+6. **Enforce.** In the same place, *Cloud Firestore* → **Enforce**. Requests without a valid token are then refused. If photo/video uploads are on, also set `APP_CHECK_ENFORCE_UPLOADS=true` in Vercel and redeploy.
+
+**Undo:** *Unenforce* in the Firebase console takes effect within minutes; removing the variables and redeploying turns App Check off completely.
+
+**Good to know**
+- Leave enforcement for *Authentication* off for now; Firestore is what needs protecting.
+- Vercel *preview* deployments use other domains that aren't on the reCAPTCHA key, so once Firestore is enforced, previews can't load data. Production is unaffected.
+- Local development uses the emulators, where App Check is always off.
+- If the server key is wrong or revoked, story pages show "We couldn't load this story" (never a false "not found") and Vercel's logs say why.
+- The privacy page gains a short reCAPTCHA notice automatically once the site key is set.
+
 ## Privacy
 
 - Contributors don't need an account and aren't asked for an email.
