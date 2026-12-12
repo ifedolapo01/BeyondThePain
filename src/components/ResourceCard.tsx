@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from 'framer-motion';
+import BookmarkButton from '@/components/BookmarkButton';
 
 export interface Resource {
   id: string;
@@ -20,11 +21,12 @@ export default function ResourceCard({ resource }: { resource: Resource }) {
 
   return (
     <motion.div
+      id={resource.id}
       initial={{ opacity: 0, y: 20 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-50px" }}
       transition={{ duration: 0.5 }}
-      className="h-full"
+      className="h-full scroll-mt-28"
     >
       <div className="bg-white border border-gray-100 p-6 rounded-2xl shadow-sm hover:shadow-md hover:border-[#008080]/20 transition-all duration-300 h-full flex flex-col relative overflow-hidden group">
         {/* Sentiment Badge for Hospitals */}
@@ -54,9 +56,13 @@ export default function ResourceCard({ resource }: { resource: Resource }) {
           {resource.title}
         </h2>
         
-        <p className="text-gray-600 text-sm leading-relaxed whitespace-pre-wrap flex-grow">
+        <p className="text-gray-700 text-sm leading-relaxed whitespace-pre-wrap flex-grow">
           {resource.content}
         </p>
+
+        <div className="mt-4">
+          <BookmarkButton kind="resource" targetId={resource.id} title={resource.title} compact />
+        </div>
 
         {(resource.createdAt || resource.authorName) && (
           <div className="mt-6 pt-4 border-t border-gray-50 flex justify-between items-center gap-4">

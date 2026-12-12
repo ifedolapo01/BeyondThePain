@@ -12,6 +12,7 @@ import {
   collectionGroup,
   where,
   writeBatch,
+  deleteField,
   type DocumentReference,
 } from 'firebase/firestore';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
@@ -24,8 +25,9 @@ import { contributorLabel, contributorTypeOf, type ContributorTypeId, type Topic
 import { fetchTopics } from '@/lib/stories';
 import TopicManager from '@/components/admin/TopicManager';
 import StoryClassifier from '@/components/admin/StoryClassifier';
+import PromptManager from '@/components/admin/PromptManager';
 
-type Tab = 'stories' | 'resources' | 'comments' | 'topics';
+type Tab = 'stories' | 'resources' | 'comments' | 'topics' | 'prompts';
 type ViewMode = 'pending' | 'active' | 'archived';
 type ModerationAction = 'approve' | 'reject' | 'archive';
 type AdminState = 'checking' | 'admin' | 'not-admin';
@@ -53,6 +55,7 @@ interface ModerateItem {
   sentiment?: string;
   contributorType?: ContributorTypeId;
   topic?: string | null;
+  featured?: boolean;
   isComment?: boolean;
   parentStoryId?: string;
   createdAt?: { seconds: number } | null;
@@ -98,7 +101,8 @@ export default function AdminDashboard() {
   // Auth Check
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (!user) {
+      // Anonymous visitor sessions (used for reactions and bookmarks) are not admin sign-ins.
+      if (!user || user.isAnonymous) {
         setUser(null);
         setLoading(false);
         router.push('/admin/login');
@@ -121,7 +125,7 @@ export default function AdminDashboard() {
 
   // Declared before effects to satisfy react-hooks/immutability
   const fetchData = useCallback(async () => {
-    if (activeTab === 'topics') return;
+    if (activeTab === 'topics' || activeTab === 'prompts') return;
     setIsFetching(true);
     setFetchError(null);
     try {
@@ -179,6 +183,7 @@ export default function AdminDashboard() {
               moderationReason: data.moderationReason as string | undefined,
               contributorType: activeTab === 'stories' ? contributorTypeOf(data) : undefined,
               topic: activeTab === 'stories' ? ((data.topic as string | undefined) ?? null) : undefined,
+              featured: activeTab === 'stories' && data.featured === true,
               category: data.category as string | undefined,
               sentiment: data.sentiment as string | undefined,
               createdAt: data.createdAt as { seconds: number } | null | undefined,
@@ -241,7 +246,7 @@ export default function AdminDashboard() {
 
   // Topic labels for the story list and the perspective/topic editor.
   useEffect(() => {
-    if (adminState !== 'admin' || activeTab === 'topics') return;
+    if (adminState !== 'admin' || activeTab === 'topics' || activeTab === 'prompts') return;
     fetchTopics({ activeOnly: false }).then(setTopics).catch(e => console.error('Topics failed to load:', e));
   }, [adminState, activeTab]);
 
@@ -321,6 +326,35 @@ export default function AdminDashboard() {
     });
     await batch.commit();
     return true;
+  };
+
+  /** Features or unfeatures a published story on the homepage, and logs the decision. */
+  const handleToggleFeatured = async (item: ModerateItem) => {
+    if (!user) return;
+    setActionError(null);
+    setBusyItemId(item.id);
+    const next = !item.featured;
+    try {
+      const ref = doc(db, 'stories', item.id);
+      const batch = writeBatch(db);
+      batch.update(ref, next
+        ? { featured: true, featuredAt: serverTimestamp() }
+        : { featured: false, featuredAt: deleteField() });
+      batch.set(doc(collection(db, 'moderationLog')), {
+        action: next ? 'feature' : 'unfeature',
+        targetPath: ref.path,
+        reason: null,
+        adminUid: user.uid,
+        at: serverTimestamp(),
+      });
+      await batch.commit();
+      setItems(prev => prev.map(i => i.id === item.id ? { ...i, featured: next } : i));
+    } catch (error) {
+      console.error('Error updating featured state:', error);
+      setActionError('Could not update the featured story. Please try again.');
+    } finally {
+      setBusyItemId(null);
+    }
   };
 
   const handleApprove = async (item: ModerateItem) => {
@@ -551,10 +585,18 @@ export default function AdminDashboard() {
           >
             Topics
           </button>
+          <button
+            onClick={() => { setActiveTab('prompts'); setExpandedItemId(null); }}
+            className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all ${
+              activeTab === 'prompts' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-800'
+            }`}
+          >
+            Prompts
+          </button>
           </div>
 
           {/* View Mode Toggle */}
-          {activeTab !== 'topics' && (
+          {activeTab !== 'topics' && activeTab !== 'prompts' && (
           <div className="flex bg-white items-center p-1 rounded-2xl border border-gray-100 shadow-sm w-fit">
           <button
             onClick={() => { if (activeTab === 'comments') setActiveTab('stories'); setViewMode('pending'); setExpandedItemId(null); }}
@@ -620,7 +662,9 @@ export default function AdminDashboard() {
         )}
       </div>
 
-      {activeTab === 'topics' ? (
+      {activeTab === 'prompts' ? (
+        <PromptManager />
+      ) : activeTab === 'topics' ? (
         <TopicManager />
       ) : (
       /* Content List */
@@ -699,6 +743,11 @@ export default function AdminDashboard() {
                           {item.status === STATUS.rejected ? 'Rejected' : 'Archived'}
                         </span>
                       )}
+                      {item.featured && (
+                        <span className="text-[10px] uppercase tracking-widest font-black px-2 py-1 bg-amber-50 text-amber-800 rounded-md">
+                          Featured
+                        </span>
+                      )}
                       {item.sentiment === 'Wary' && (
                         <span className="text-[10px] uppercase tracking-widest font-black px-2 py-1 bg-orange-50 text-orange-700 rounded-md">
                           Negative provider review
@@ -757,6 +806,16 @@ export default function AdminDashboard() {
                           Reject
                         </button>
                       </>
+                    )}
+                    {viewMode === 'active' && item.type === 'stories' && !item.isComment && (
+                      <button
+                        onClick={() => handleToggleFeatured(item)}
+                        disabled={busyItemId === item.id}
+                        aria-pressed={!!item.featured}
+                        className="px-4 py-2 bg-white border border-amber-200 text-amber-800 hover:bg-amber-50 rounded-xl text-xs font-bold transition-all disabled:opacity-60 whitespace-nowrap"
+                      >
+                        {busyItemId === item.id ? 'Saving…' : item.featured ? 'Unfeature' : 'Feature'}
+                      </button>
                     )}
                     {viewMode === 'active' && (
                       <button

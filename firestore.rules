@@ -96,6 +96,40 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- writing prompts (admin-managed) ----------
+
+    match /prompts/{promptId} {
+      function validPromptDoc(d) {
+        return d.keys().hasOnly(['text', 'active', 'order'])
+          && isText(d.text, 5, 300)
+          && d.active is bool
+          && d.order is int;
+      }
+      allow read: if true;
+      allow create, update: if isAdmin() && validPromptDoc(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- visitor bookmarks (private to the visitor) ----------
+
+    match /users/{uid}/bookmarks/{bookmarkId} {
+      function isOwner() {
+        return signedIn() && request.auth.uid == uid;
+      }
+      function validBookmark(d) {
+        return d.keys().hasOnly(['kind', 'targetId', 'title', 'createdAt'])
+          && d.kind in ['story', 'resource']
+          && d.targetId is string
+          && d.targetId.matches('^[A-Za-z0-9]{1,40}$')
+          && bookmarkId == d.kind + '_' + d.targetId
+          && isText(d.title, 1, 200)
+          && d.createdAt == request.time;
+      }
+      allow read, delete: if isOwner();
+      allow create: if isOwner() && validBookmark(request.resource.data);
+      allow update: if false;
+    }
+
     // ---------- moderation log (append-only) ----------
 
     match /moderationLog/{entryId} {
@@ -103,7 +137,7 @@ service cloud.firestore {
       allow create: if isAdmin()
         && request.resource.data.adminUid == request.auth.uid
         && request.resource.data.at == request.time
-        && request.resource.data.action in ['approve', 'reject', 'archive', 'backfill']
+        && request.resource.data.action in ['approve', 'reject', 'archive', 'backfill', 'feature', 'unfeature']
         && isText(request.resource.data.targetPath, 1, 500)
         && optionalText(request.resource.data, 'reason', 2000);
       allow update, delete: if false;
@@ -123,10 +157,20 @@ service cloud.firestore {
         );
       }
 
+      function validPrompt(d) {
+        let p = d.get('promptId', null);
+        return p == null || (
+          p is string
+          && p.matches('^[A-Za-z0-9_-]{1,60}$')
+          && exists(/databases/$(database)/documents/prompts/$(p))
+          && get(/databases/$(database)/documents/prompts/$(p)).data.active == true
+        );
+      }
+
       function validNewStory(d) {
         return d.keys().hasOnly([
             'title', 'contributorType', 'topic', 'summary', 'snippet', 'story', 'authorName', 'authorAge',
-            'mediaUrls', 'videoUrl', 'status', 'createdAt', 'consentGiven'
+            'mediaUrls', 'videoUrl', 'status', 'createdAt', 'consentGiven', 'promptId'
           ])
           && d.keys().hasAll(['title', 'contributorType', 'snippet', 'story', 'status', 'createdAt', 'consentGiven'])
           && validSubmissionMeta(d)
@@ -135,6 +179,7 @@ service cloud.firestore {
           && d.contributorType in ['warrior', 'parent', 'caregiver', 'family', 'friend-partner',
                                    'classmate-teacher', 'healthcare', 'advocate', 'other']
           && validTopic(d)
+          && validPrompt(d)
           && optionalText(d, 'summary', 300)
           && isText(d.story, 1, 50000)
           && isText(d.snippet, 0, 400)
@@ -144,17 +189,47 @@ service cloud.firestore {
           && validVideoUrl(d, 'stories', storyId);
       }
 
-      // A public reaction may raise exactly one counter by exactly one, and nothing else.
-      // (Per-visitor de-duplication arrives with anonymous sign-in in a later phase.)
-      function isSingleReaction() {
-        let changed = request.resource.data.diff(resource.data).affectedKeys();
-        return isPublished(resource.data)
+      // ----- Reactions -----
+      // A signed-in visitor (anonymous is fine) toggles one reaction type at a time.
+      // The story's counters and the visitor's own reaction record must change in the
+      // same batch: +1 only when the visitor's record goes from off to on, -1 only when
+      // it goes from on to off. Counters can therefore never be inflated or repeated.
+
+      function myReactionPath() {
+        return /databases/$(database)/documents/stories/$(storyId)/reactions/$(request.auth.uid);
+      }
+
+      function reactionWasOn(t) {
+        return exists(myReactionPath()) && get(myReactionPath()).data.get(t, false) == true;
+      }
+
+      function reactionIsOn(t) {
+        return existsAfter(myReactionPath()) && getAfter(myReactionPath()).data.get(t, false) == true;
+      }
+
+      function reactionToggled(t) {
+        let before = resource.data.get('reactionCounts', {}).get(t, 0);
+        let after = request.resource.data.get('reactionCounts', {}).get(t, 0);
+        let totalBefore = resource.data.get('reactionTotal', 0);
+        let totalAfter = request.resource.data.get('reactionTotal', 0);
+        return (!reactionWasOn(t) && reactionIsOn(t) && after == before + 1 && totalAfter == totalBefore + 1)
+          || (reactionWasOn(t) && !reactionIsOn(t) && after == before - 1 && totalAfter == totalBefore - 1);
+      }
+
+      function isReactionUpdate() {
+        let changedTop = request.resource.data.diff(resource.data).affectedKeys();
+        let changed = request.resource.data.get('reactionCounts', {})
+          .diff(resource.data.get('reactionCounts', {})).affectedKeys();
+        return signedIn()
+          && isPublished(resource.data)
+          && changedTop.hasOnly(['reactionCounts', 'reactionTotal'])
           && changed.size() == 1
-          && changed.hasOnly(['empathyCount', 'strengthCount'])
-          && (!changed.hasAny(['empathyCount'])
-              || request.resource.data.empathyCount == resource.data.get('empathyCount', 0) + 1)
-          && (!changed.hasAny(['strengthCount'])
-              || request.resource.data.strengthCount == resource.data.get('strengthCount', 0) + 1);
+          && (
+            (changed.hasOnly(['relate']) && reactionToggled('relate'))
+            || (changed.hasOnly(['helped']) && reactionToggled('helped'))
+            || (changed.hasOnly(['thanks']) && reactionToggled('thanks'))
+            || (changed.hasOnly(['love']) && reactionToggled('love'))
+          );
       }
 
       // Direct links: legacy documents without a status count as published.
@@ -163,8 +238,36 @@ service cloud.firestore {
       allow get: if isPublished(resource.data) || isAdmin();
       allow list: if resource.data.status == 'published' || isAdmin();
       allow create: if validNewStory(request.resource.data);
-      allow update: if isAdmin() || isSingleReaction();
+      allow update: if isAdmin() || isReactionUpdate();
       allow delete: if isAdmin();
+
+      match /reactions/{uid} {
+        function storyPath() {
+          return /databases/$(database)/documents/stories/$(storyId);
+        }
+        function validReactionDoc(d) {
+          return d.keys().hasOnly(['relate', 'helped', 'thanks', 'love'])
+            && (!('relate' in d) || d.relate is bool)
+            && (!('helped' in d) || d.helped is bool)
+            && (!('thanks' in d) || d.thanks is bool)
+            && (!('love' in d) || d.love is bool);
+        }
+        // Must be written together with the story's counters (validated by the story rule).
+        function storyCountersChange() {
+          return getAfter(storyPath()).data.get('reactionTotal', 0) != get(storyPath()).data.get('reactionTotal', 0);
+        }
+
+        allow get: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid
+          && validReactionDoc(request.resource.data)
+          && request.resource.data.keys().size() == 1
+          && storyCountersChange();
+        allow update: if signedIn() && request.auth.uid == uid
+          && validReactionDoc(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().size() == 1
+          && storyCountersChange();
+        allow list, delete: if false;
+      }
 
       match /comments/{commentId} {
         function validNewComment(d) {

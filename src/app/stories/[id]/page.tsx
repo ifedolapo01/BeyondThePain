@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { doc, getDoc, updateDoc, increment } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { motion } from "framer-motion";
 
@@ -11,6 +11,9 @@ import MedicalDisclaimer from "@/components/MedicalDisclaimer";
 import StoryCard from "@/components/StoryCard";
 import { contributorLabel, contributorTypeOf, readingMinutes, type ContributorTypeId } from "@/lib/taxonomy";
 import { fetchRelatedStories, formatDate, type StorySummary } from "@/lib/stories";
+import ReactionBar from "@/components/ReactionBar";
+import BookmarkButton from "@/components/BookmarkButton";
+import { legacyReactionTotal, readReactionCounts, type ReactionCounts } from "@/lib/engagement";
 
 interface Story {
   title: string;
@@ -22,26 +25,19 @@ interface Story {
   authorName: string;
   authorAge: string | null;
   createdAtMs: number | null;
-  empathyCount: number;
-  strengthCount: number;
+  reactionCounts: ReactionCounts;
+  legacyReactions: number;
+  promptText: string | null;
+  featured: boolean;
   mediaUrls: string[];
   videoUrl: string | null;
 }
-
-type ReactionField = "empathyCount" | "strengthCount";
-
-const REACTIONS: { field: ReactionField; emoji: string; label: string; active: string }[] = [
-  { field: "empathyCount", emoji: "❤️", label: "Empathy", active: "bg-red-50 text-red-700 border-red-200" },
-  { field: "strengthCount", emoji: "💪", label: "Strength", active: "bg-orange-50 text-orange-700 border-orange-200" },
-];
 
 export default function StoryPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [storyData, setStoryData] = useState<Story | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
-  const [reacted, setReacted] = useState<Record<string, boolean>>({});
-  const [reactionError, setReactionError] = useState<string | null>(null);
   const [related, setRelated] = useState<StorySummary[]>([]);
 
   useEffect(() => {
@@ -67,6 +63,16 @@ export default function StoryPage({ params }: { params: Promise<{ id: string }> 
           }
         }
 
+        let promptText: string | null = null;
+        if (d.promptId) {
+          try {
+            const promptSnap = await getDoc(doc(db, "prompts", d.promptId));
+            promptText = promptSnap.exists() ? (promptSnap.data().text as string) : null;
+          } catch {
+            /* optional */
+          }
+        }
+
         setStoryData({
           title: d.title ?? "Untitled",
           story: d.story ?? "",
@@ -77,8 +83,10 @@ export default function StoryPage({ params }: { params: Promise<{ id: string }> 
           authorName: d.authorName || "Anonymous",
           authorAge: d.authorAge && d.authorAge !== "Prefer not to say" ? d.authorAge : null,
           createdAtMs: d.createdAt?.toMillis ? d.createdAt.toMillis() : null,
-          empathyCount: d.empathyCount || 0,
-          strengthCount: d.strengthCount || 0,
+          reactionCounts: readReactionCounts(d),
+          legacyReactions: legacyReactionTotal(d),
+          promptText,
+          featured: d.featured === true,
           mediaUrls: Array.isArray(d.mediaUrls) ? d.mediaUrls : [],
           videoUrl: d.videoUrl ?? null,
         });
@@ -96,21 +104,6 @@ export default function StoryPage({ params }: { params: Promise<{ id: string }> 
     };
     fetchStory();
   }, [id]);
-
-  const handleReaction = async (field: ReactionField) => {
-    if (reacted[field]) return;
-    setReactionError(null);
-    setReacted((prev) => ({ ...prev, [field]: true }));
-    setStoryData((prev) => (prev ? { ...prev, [field]: prev[field] + 1 } : prev));
-    try {
-      await updateDoc(doc(db, "stories", id), { [field]: increment(1) });
-    } catch (error) {
-      console.error("Error reacting:", error);
-      setReacted((prev) => ({ ...prev, [field]: false }));
-      setStoryData((prev) => (prev ? { ...prev, [field]: prev[field] - 1 } : prev));
-      setReactionError("Your reaction couldn't be saved. Please try again.");
-    }
-  };
 
   useEffect(() => {
     if (!loading && storyData && window.location.hash === "#comments") {
@@ -156,6 +149,9 @@ export default function StoryPage({ params }: { params: Promise<{ id: string }> 
 
         <header className="mb-8">
           <div className="flex flex-wrap items-center gap-2 mb-4">
+            {storyData.featured && (
+              <span className="text-xs font-semibold text-amber-900 bg-amber-100 px-2.5 py-1 rounded-full">Featured</span>
+            )}
             <span className="text-xs font-semibold text-accent bg-accent/5 px-2.5 py-1 rounded-full">
               {contributorLabel(storyData.contributorType)}
             </span>
@@ -172,6 +168,12 @@ export default function StoryPage({ params }: { params: Promise<{ id: string }> 
           <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-gray-900 leading-tight mb-4">
             {storyData.title}
           </h1>
+
+          {storyData.promptText && (
+            <p className="text-sm text-gray-700 mb-3">
+              Written in response to: <em>&ldquo;{storyData.promptText}&rdquo;</em>
+            </p>
+          )}
 
           {storyData.summary && <p className="text-lg text-gray-700 leading-relaxed mb-4">{storyData.summary}</p>}
 
@@ -191,7 +193,8 @@ export default function StoryPage({ params }: { params: Promise<{ id: string }> 
           </p>
         </header>
 
-        <div className="mb-10">
+        <div className="mb-10 flex flex-wrap items-center gap-3">
+          <BookmarkButton kind="story" targetId={id} title={storyData.title} />
           <Link
             href={`/stories/${id}/experience`}
             className="inline-flex items-center gap-2 bg-gray-900 text-white px-6 py-3 rounded-full font-medium shadow-md hover:bg-gray-800 transition-all active:scale-[0.98]"
@@ -237,32 +240,7 @@ export default function StoryPage({ params }: { params: Promise<{ id: string }> 
 
         <MedicalDisclaimer variant="compact" className="mb-4" />
 
-        <section className="mt-12 pt-8 border-t border-gray-100" aria-labelledby="reactions-heading">
-          <h2 id="reactions-heading" className="text-sm font-semibold text-gray-700 mb-4 uppercase tracking-wide">
-            Let the author know this reached you
-          </h2>
-          <div className="flex flex-wrap gap-3">
-            {REACTIONS.map((r) => (
-              <button
-                key={r.field}
-                onClick={() => handleReaction(r.field)}
-                disabled={reacted[r.field]}
-                aria-pressed={Boolean(reacted[r.field])}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-full transition-all font-medium border min-h-11 ${
-                  reacted[r.field] ? `${r.active} cursor-default` : "bg-gray-50 text-gray-800 hover:bg-gray-100 border-gray-200"
-                }`}
-              >
-                <span aria-hidden="true">{r.emoji}</span>
-                <span>{r.label}</span>
-                <span className="ml-1 text-sm px-2 py-0.5 rounded-full bg-white border border-gray-100">
-                  {storyData[r.field]}
-                  <span className="sr-only"> reactions</span>
-                </span>
-              </button>
-            ))}
-          </div>
-          <div aria-live="polite">{reactionError && <p className="text-sm text-red-700 mt-3">{reactionError}</p>}</div>
-        </section>
+        <ReactionBar storyId={id} initialCounts={storyData.reactionCounts} legacyTotal={storyData.legacyReactions} />
 
         <div id="comments" className="pt-8">
           <CommentSection storyId={id} />

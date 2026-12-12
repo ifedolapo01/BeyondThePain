@@ -10,6 +10,8 @@ import { SITE } from "@/lib/site";
 import { MAX_VIDEO_BYTES } from "@/lib/uploadPolicy";
 import { fetchTopics } from "@/lib/stories";
 import { CONTRIBUTOR_TYPES, GUIDED_PROMPTS, countWords, type Topic } from "@/lib/taxonomy";
+import { fetchPrompts, type Prompt } from "@/lib/engagement";
+import { useSearchParams } from "next/navigation";
 
 const DRAFT_KEY = "btp_story_draft_v1";
 
@@ -21,6 +23,7 @@ const EMPTY_FORM = {
   story: "",
   authorName: "",
   authorAge: "",
+  promptId: "",
 };
 type FormState = typeof EMPTY_FORM;
 
@@ -39,6 +42,9 @@ export default function StoryForm() {
   const [error, setError] = useState<string | null>(null);
   const [mediaFiles, setMediaFiles] = useState<{ images: File[]; video: File | null }>({ images: [], video: null });
   const [topics, setTopics] = useState<Topic[]>([]);
+  const [prompts, setPrompts] = useState<Prompt[]>([]);
+  const searchParams = useSearchParams();
+  const linkedPromptId = searchParams.get("prompt");
   const [draftState, setDraftState] = useState<"none" | "restored" | "saved">("none");
   const [showPrompts, setShowPrompts] = useState(false);
   const storyRef = useRef<HTMLTextAreaElement>(null);
@@ -48,6 +54,18 @@ export default function StoryForm() {
   useEffect(() => {
     fetchTopics({ activeOnly: true }).then(setTopics).catch((e) => console.error("Couldn't load topics:", e));
   }, []);
+
+  // Community prompts (optional). A ?prompt= link from the homepage pre-selects one.
+  useEffect(() => {
+    fetchPrompts({ activeOnly: true })
+      .then((list) => {
+        setPrompts(list);
+        if (linkedPromptId && list.some((p) => p.id === linkedPromptId)) {
+          setForm((f) => ({ ...f, promptId: linkedPromptId }));
+        }
+      })
+      .catch((e) => console.error("Couldn't load prompts:", e));
+  }, [linkedPromptId]);
 
   // Restore a draft saved on this device.
   useEffect(() => {
@@ -141,6 +159,7 @@ export default function StoryForm() {
         title: form.title.trim(),
         contributorType: form.contributorType,
         topic: form.topic || null,
+        promptId: prompts.some((p) => p.id === form.promptId) ? form.promptId : null,
         summary: form.summary.trim() || null,
         snippet,
         story,
@@ -191,6 +210,7 @@ export default function StoryForm() {
   }
 
   const words = countWords(form.story);
+  const selectedPrompt = prompts.find((p) => p.id === form.promptId) ?? null;
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-6 max-w-xl mx-auto bg-white p-6 sm:p-8 rounded-2xl border border-gray-100 shadow-sm">
@@ -287,6 +307,22 @@ export default function StoryForm() {
         />
       </div>
 
+      {selectedPrompt && (
+        <div className="p-4 rounded-xl bg-secondary/5 border border-secondary/20 flex items-start justify-between gap-3">
+          <p className="text-sm text-gray-800">
+            <span className="font-semibold">You&apos;re answering:</span> &ldquo;{selectedPrompt.text}&rdquo;
+          </p>
+          <button
+            type="button"
+            onClick={() => setForm({ ...form, promptId: "" })}
+            className="shrink-0 text-sm font-semibold text-gray-700 underline"
+            aria-label="Stop answering this prompt"
+          >
+            Remove
+          </button>
+        </div>
+      )}
+
       <div>
         <div className="flex items-end justify-between gap-3 mb-1">
           <label htmlFor="story" className="block text-sm font-medium text-gray-800">
@@ -304,7 +340,32 @@ export default function StoryForm() {
         </div>
 
         {showPrompts && (
-          <div id="writing-prompts" className="mb-3 p-4 rounded-xl bg-gray-50 border border-gray-200">
+          <div id="writing-prompts" className="mb-3 p-4 rounded-xl bg-gray-50 border border-gray-200 space-y-4">
+            {prompts.length > 0 && (
+              <div>
+                <p className="text-sm font-semibold text-gray-800 mb-2">Answer a community prompt</p>
+                <ul className="space-y-2">
+                  {prompts.map((p) => (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        onClick={() => setForm({ ...form, promptId: p.id })}
+                        aria-pressed={form.promptId === p.id}
+                        className={`w-full text-left text-sm px-3 py-2 rounded-lg border transition-colors ${
+                          form.promptId === p.id
+                            ? "bg-secondary/10 border-secondary text-gray-900"
+                            : "bg-white border-gray-200 text-gray-800 hover:border-secondary"
+                        }`}
+                      >
+                        {p.text}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div>
+            <p className="text-sm font-semibold text-gray-800 mb-1">Or use these to shape your story</p>
             <p className="text-sm text-gray-700 mb-3">
               These are only suggestions. Tap one to add it to your story as a heading, or ignore them and write
               freely.
@@ -322,6 +383,7 @@ export default function StoryForm() {
                 </li>
               ))}
             </ul>
+            </div>
           </div>
         )}
 
@@ -396,6 +458,7 @@ export default function StoryForm() {
           "your story",
           "your perspective",
           "the topic",
+          "the prompt you answered, if any",
           "the display name you enter",
           "your age range",
           ...(SITE.mediaUploadsEnabled ? ["any photos or video"] : []),
