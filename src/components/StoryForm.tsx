@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { collection, doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import MediaUploader from "@/components/MediaUploader";
@@ -8,16 +8,103 @@ import { uploadSubmissionMedia, describeSubmitError } from "@/lib/media";
 import { STATUS } from "@/lib/moderation";
 import { SITE } from "@/lib/site";
 import { MAX_VIDEO_BYTES } from "@/lib/uploadPolicy";
+import { fetchTopics } from "@/lib/stories";
+import { CONTRIBUTOR_TYPES, GUIDED_PROMPTS, countWords, type Topic } from "@/lib/taxonomy";
 
-const EMPTY_FORM = { title: "", category: "patient", story: "", authorName: "", authorAge: "" };
+const DRAFT_KEY = "btp_story_draft_v1";
+
+const EMPTY_FORM = {
+  title: "",
+  contributorType: "",
+  topic: "",
+  summary: "",
+  story: "",
+  authorName: "",
+  authorAge: "",
+};
+type FormState = typeof EMPTY_FORM;
+
+const inputClass =
+  "w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-accent/20 focus:border-accent outline-none transition-all";
+
+function hasContent(f: FormState) {
+  return Boolean(f.title.trim() || f.summary.trim() || f.story.trim());
+}
 
 export default function StoryForm() {
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [consent, setConsent] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mediaFiles, setMediaFiles] = useState<{images: File[], video: File | null}>({ images: [], video: null });
+  const [mediaFiles, setMediaFiles] = useState<{ images: File[]; video: File | null }>({ images: [], video: null });
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [draftState, setDraftState] = useState<"none" | "restored" | "saved">("none");
+  const [showPrompts, setShowPrompts] = useState(false);
+  const storyRef = useRef<HTMLTextAreaElement>(null);
+  const draftLoaded = useRef(false);
+
+  // Load topics (optional field: the form still works if this fails).
+  useEffect(() => {
+    fetchTopics({ activeOnly: true }).then(setTopics).catch((e) => console.error("Couldn't load topics:", e));
+  }, []);
+
+  // Restore a draft saved on this device.
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(DRAFT_KEY);
+      if (saved) {
+        const parsed = { ...EMPTY_FORM, ...JSON.parse(saved) } as FormState;
+        if (hasContent(parsed)) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect
+          setForm(parsed);
+          setDraftState("restored");
+        }
+      }
+    } catch {
+      /* storage unavailable or corrupted draft: start fresh */
+    }
+    draftLoaded.current = true;
+  }, []);
+
+  // Save the draft on this device as the contributor writes (text only, never files).
+  useEffect(() => {
+    if (!draftLoaded.current || submitted) return;
+    const timer = setTimeout(() => {
+      try {
+        if (hasContent(form)) {
+          localStorage.setItem(DRAFT_KEY, JSON.stringify(form));
+          setDraftState((s) => (s === "restored" ? s : "saved"));
+        } else {
+          localStorage.removeItem(DRAFT_KEY);
+        }
+      } catch {
+        /* private browsing or storage full: drafts just aren't saved */
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [form, submitted]);
+
+  const discardDraft = () => {
+    if (!window.confirm("Discard this draft? This clears everything you've written.")) return;
+    try {
+      localStorage.removeItem(DRAFT_KEY);
+    } catch {}
+    setForm(EMPTY_FORM);
+    setDraftState("none");
+  };
+
+  const insertPrompt = (prompt: string) => {
+    const textarea = storyRef.current;
+    const addition = `${form.story.trim() ? "\n\n" : ""}${prompt}\n`;
+    setForm((f) => ({ ...f, story: f.story.replace(/\s*$/, "") + addition }));
+    requestAnimationFrame(() => {
+      if (!textarea) return;
+      textarea.focus();
+      textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+      textarea.scrollTop = textarea.scrollHeight;
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,23 +115,21 @@ export default function StoryForm() {
       setError("Please add a title and your story.");
       return;
     }
+    if (!form.contributorType) {
+      setError("Please choose how sickle cell is part of your life, so readers understand your perspective.");
+      return;
+    }
     if (!consent) {
       setError("Please confirm the agreement at the bottom of the form.");
       return;
     }
     if (!navigator.onLine) {
-      setError("You appear to be offline. Your writing is still here: reconnect and try again.");
+      setError("You appear to be offline. Your writing is saved on this device: reconnect and try again.");
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const categoryMap: Record<string, "Patient" | "Caregiver" | "Observer"> = {
-        patient: "Patient",
-        caregiver: "Caregiver",
-        observer: "Observer",
-      };
-      const mappedCategory = categoryMap[form.category] || "Patient";
       const story = form.story.trim();
       const snippet = story.length > 150 ? story.substring(0, 150) + "..." : story;
       const finalName = form.authorName.trim() === "" ? "Anonymous" : form.authorName.trim();
@@ -54,7 +139,9 @@ export default function StoryForm() {
 
       await setDoc(newDocRef, {
         title: form.title.trim(),
-        category: mappedCategory,
+        contributorType: form.contributorType,
+        topic: form.topic || null,
+        summary: form.summary.trim() || null,
         snippet,
         story,
         authorName: finalName,
@@ -65,6 +152,9 @@ export default function StoryForm() {
         consentGiven: true,
         createdAt: serverTimestamp(),
       });
+      try {
+        localStorage.removeItem(DRAFT_KEY);
+      } catch {}
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
@@ -79,16 +169,17 @@ export default function StoryForm() {
     return (
       <div role="status" className="max-w-xl mx-auto p-8 rounded-2xl bg-white border border-gray-100 shadow-sm text-center">
         <h2 className="text-2xl font-bold text-gray-900 mb-4">Thank you for sharing</h2>
-        <p className="text-gray-600 mb-3">
+        <p className="text-gray-700 mb-3">
           Your story has been received and is <strong>waiting for review</strong>. It will appear on the
           site once a moderator has read and approved it.
         </p>
-        <p className="text-gray-600 mb-6">Your voice matters here.</p>
+        <p className="text-gray-700 mb-6">Your voice matters here.</p>
         <button
           onClick={() => {
             setForm(EMPTY_FORM);
             setMediaFiles({ images: [], video: null });
             setConsent(false);
+            setDraftState("none");
             setSubmitted(false);
           }}
           className="px-6 py-2.5 rounded-full bg-accent text-white hover:bg-accent-hover transition-colors font-medium shadow-sm"
@@ -99,59 +190,53 @@ export default function StoryForm() {
     );
   }
 
+  const words = countWords(form.story);
+
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-6 max-w-xl mx-auto bg-white p-8 rounded-2xl border border-gray-100 shadow-sm">
-      {/* Community Safety Note */}
-      <div className="p-4 bg-amber-50/50 border border-amber-200/60 rounded-xl flex items-start gap-3 text-left">
-        <span className="text-amber-600 text-lg leading-none mt-0.5">⚠️</span>
-        <div className="space-y-1">
-          <h4 className="text-sm font-bold text-amber-950">Community Safety Note</h4>
-          <p className="text-xs text-amber-800 leading-relaxed">
-            Please be mindful and careful of what you share. To keep this a supportive and healing space, do not post any demeaning, insulting, or disrespectful messages.
-          </p>
-        </div>
+    <form onSubmit={handleSubmit} noValidate className="space-y-6 max-w-xl mx-auto bg-white p-6 sm:p-8 rounded-2xl border border-gray-100 shadow-sm">
+      <div className="p-4 bg-accent/5 border border-accent/10 rounded-xl text-sm text-gray-800 leading-relaxed">
+        <p className="font-semibold text-gray-900 mb-1">Everyone&apos;s experience matters</p>
+        <p>
+          You don&apos;t need to live with sickle cell to share here. Parents, caregivers, family, friends,
+          classmates, teachers, healthcare workers and advocates are all welcome. Tell it your own way:
+          there&apos;s no right length or format.
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div>
-          <label htmlFor="authorName" className="block text-sm font-medium text-gray-700 mb-1">
-            Name <span className="text-gray-400 font-normal">(Optional)</span>
-          </label>
-          <input
-            id="authorName"
-            type="text"
-            maxLength={80}
-            placeholder="e.g. Jane Doe or 'Anonymous'"
-            className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-accent/20 focus:border-accent outline-none transition-all"
-            value={form.authorName}
-            onChange={(e) => setForm({ ...form, authorName: e.target.value })}
-          />
+      {draftState !== "none" && (
+        <div className="flex items-center justify-between gap-3 text-sm p-3 rounded-xl bg-gray-50 border border-gray-200">
+          <span className="text-gray-700" aria-live="polite">
+            {draftState === "restored" ? "We've restored your unfinished draft." : "Draft saved on this device."}
+          </span>
+          <button type="button" onClick={discardDraft} className="font-semibold text-gray-700 underline hover:text-accent">
+            Discard draft
+          </button>
         </div>
+      )}
 
-        <div>
-          <label htmlFor="authorAge" className="block text-sm font-medium text-gray-700 mb-1">
-            Age Range <span className="text-gray-400 font-normal">(Optional)</span>
-          </label>
-          <select
-            id="authorAge"
-            className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-accent/20 focus:border-accent outline-none transition-all appearance-none cursor-pointer"
-            value={form.authorAge}
-            onChange={(e) => setForm({ ...form, authorAge: e.target.value })}
-          >
-            <option value="">Select Age Range</option>
-            <option value="Under 18">Under 18</option>
-            <option value="18-24">18-24</option>
-            <option value="25-34">25-34</option>
-            <option value="35-44">35-44</option>
-            <option value="45-54">45-54</option>
-            <option value="55+">55+</option>
-            <option value="Prefer not to say">Prefer not to say</option>
-          </select>
-        </div>
+      <div>
+        <label htmlFor="contributorType" className="block text-sm font-medium text-gray-800 mb-1">
+          How is sickle cell part of your life?
+        </label>
+        <select
+          id="contributorType"
+          required
+          className={`${inputClass} appearance-none cursor-pointer`}
+          value={form.contributorType}
+          onChange={(e) => setForm({ ...form, contributorType: e.target.value })}
+        >
+          <option value="">Choose the closest fit</option>
+          {CONTRIBUTOR_TYPES.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.firstPerson}
+            </option>
+          ))}
+        </select>
+        <p className="text-xs text-gray-600 mt-1">This helps readers understand the perspective behind your story.</p>
       </div>
 
       <div>
-        <label htmlFor="title" className="block text-sm font-medium text-gray-700 mb-1">
+        <label htmlFor="title" className="block text-sm font-medium text-gray-800 mb-1">
           Title
         </label>
         <input
@@ -159,42 +244,139 @@ export default function StoryForm() {
           type="text"
           required
           maxLength={200}
-          placeholder="Give your story a meaningful title"
-          className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-accent/20 focus:border-accent outline-none transition-all"
+          placeholder="Give your story a title"
+          className={inputClass}
           value={form.title}
           onChange={(e) => setForm({ ...form, title: e.target.value })}
         />
       </div>
 
+      {topics.length > 0 && (
+        <div>
+          <label htmlFor="topic" className="block text-sm font-medium text-gray-800 mb-1">
+            Topic <span className="text-gray-600 font-normal">(Optional)</span>
+          </label>
+          <select
+            id="topic"
+            className={`${inputClass} appearance-none cursor-pointer`}
+            value={form.topic}
+            onChange={(e) => setForm({ ...form, topic: e.target.value })}
+          >
+            <option value="">Not sure: let a moderator choose</option>
+            {topics.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       <div>
-        <label htmlFor="category" className="block text-sm font-medium text-gray-700 mb-1">
-          Perspective
+        <label htmlFor="summary" className="block text-sm font-medium text-gray-800 mb-1">
+          Short description <span className="text-gray-600 font-normal">(Optional)</span>
         </label>
-        <select
-          id="category"
-          className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-accent/20 focus:border-accent outline-none transition-all appearance-none cursor-pointer"
-          value={form.category}
-          onChange={(e) => setForm({ ...form, category: e.target.value })}
-        >
-          <option value="patient">I live with it</option>
-          <option value="caregiver">I care for someone</option>
-          <option value="observer">I&apos;ve experienced it indirectly</option>
-        </select>
+        <input
+          id="summary"
+          type="text"
+          maxLength={300}
+          placeholder="One or two sentences shown on the story card"
+          className={inputClass}
+          value={form.summary}
+          onChange={(e) => setForm({ ...form, summary: e.target.value })}
+        />
       </div>
 
       <div>
-        <label htmlFor="story" className="block text-sm font-medium text-gray-700 mb-1">
-          Your Story
-        </label>
+        <div className="flex items-end justify-between gap-3 mb-1">
+          <label htmlFor="story" className="block text-sm font-medium text-gray-800">
+            Your story
+          </label>
+          <button
+            type="button"
+            onClick={() => setShowPrompts((v) => !v)}
+            aria-expanded={showPrompts}
+            aria-controls="writing-prompts"
+            className="text-sm font-semibold text-accent hover:text-accent-hover underline-offset-4 hover:underline"
+          >
+            {showPrompts ? "Hide writing prompts" : "Not sure where to start?"}
+          </button>
+        </div>
+
+        {showPrompts && (
+          <div id="writing-prompts" className="mb-3 p-4 rounded-xl bg-gray-50 border border-gray-200">
+            <p className="text-sm text-gray-700 mb-3">
+              These are only suggestions. Tap one to add it to your story as a heading, or ignore them and write
+              freely.
+            </p>
+            <ul className="flex flex-wrap gap-2">
+              {GUIDED_PROMPTS.map((p) => (
+                <li key={p}>
+                  <button
+                    type="button"
+                    onClick={() => insertPrompt(p)}
+                    className="text-left text-sm px-3 py-2 rounded-lg bg-white border border-gray-200 text-gray-800 hover:border-accent hover:text-accent focus-visible:ring-2 focus-visible:ring-accent outline-none transition-colors"
+                  >
+                    + {p}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <textarea
           id="story"
+          ref={storyRef}
           required
           maxLength={50000}
+          aria-describedby="story-help"
           placeholder="Share what it really feels like..."
-          className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl h-48 resize-none focus:ring-2 focus:ring-accent/20 focus:border-accent outline-none transition-all"
+          className={`${inputClass} h-64 resize-y`}
           value={form.story}
           onChange={(e) => setForm({ ...form, story: e.target.value })}
         />
+        <p id="story-help" className="text-xs text-gray-600 mt-1 flex justify-between gap-3">
+          <span>Leave out names or details that could identify you or others if you want to stay anonymous.</span>
+          <span className="shrink-0">{words} {words === 1 ? "word" : "words"}</span>
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div>
+          <label htmlFor="authorName" className="block text-sm font-medium text-gray-800 mb-1">
+            Display name <span className="text-gray-600 font-normal">(Optional)</span>
+          </label>
+          <input
+            id="authorName"
+            type="text"
+            maxLength={80}
+            placeholder="Leave blank to stay anonymous"
+            className={inputClass}
+            value={form.authorName}
+            onChange={(e) => setForm({ ...form, authorName: e.target.value })}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="authorAge" className="block text-sm font-medium text-gray-800 mb-1">
+            Age range <span className="text-gray-600 font-normal">(Optional)</span>
+          </label>
+          <select
+            id="authorAge"
+            className={`${inputClass} appearance-none cursor-pointer`}
+            value={form.authorAge}
+            onChange={(e) => setForm({ ...form, authorAge: e.target.value })}
+          >
+            <option value="">Prefer not to say</option>
+            <option value="Under 18">Under 18</option>
+            <option value="18-24">18-24</option>
+            <option value="25-34">25-34</option>
+            <option value="35-44">35-44</option>
+            <option value="45-54">45-54</option>
+            <option value="55+">55+</option>
+          </select>
+        </div>
       </div>
 
       {SITE.mediaUploadsEnabled && (
@@ -208,16 +390,23 @@ export default function StoryForm() {
       )}
 
       <SubmissionConsent
-        publicItems={["your title", "your story", "your perspective", "the name you enter", "your age range", ...(SITE.mediaUploadsEnabled ? ["any photos or video"] : [])]}
+        publicItems={[
+          "your title",
+          "short description",
+          "your story",
+          "your perspective",
+          "the topic",
+          "the display name you enter",
+          "your age range",
+          ...(SITE.mediaUploadsEnabled ? ["any photos or video"] : []),
+        ]}
         checked={consent}
         mentionsMedia={SITE.mediaUploadsEnabled}
         onChange={setConsent}
       />
 
       <div aria-live="assertive">
-        {error && (
-          <p className="text-sm text-red-700 bg-red-50 border border-red-100 rounded-xl p-3">{error}</p>
-        )}
+        {error && <p className="text-sm text-red-700 bg-red-50 border border-red-100 rounded-xl p-3">{error}</p>}
       </div>
 
       <button

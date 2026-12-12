@@ -1,11 +1,13 @@
 "use client";
 
 import Link from 'next/link';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   // Close menu when resizing to desktop
   useEffect(() => {
@@ -17,6 +19,35 @@ export default function Navbar() {
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  // Mobile menu: move focus into it, keep Tab inside it, close on Escape and return focus.
+  useEffect(() => {
+    if (!isOpen) return;
+    const menu = menuRef.current;
+    const focusables = () => Array.from(menu?.querySelectorAll<HTMLElement>('a[href], button') ?? []);
+    focusables()[0]?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+        menuButtonRef.current?.focus();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const items = [menuButtonRef.current, ...focusables()].filter(Boolean) as HTMLElement[];
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
 
   // Prevent scroll when menu is open
   useEffect(() => {
@@ -33,6 +64,7 @@ export default function Navbar() {
   const navLinks = [
     { href: '/stories', label: 'Stories', color: 'hover:text-accent' },
     { href: '/resources', label: 'Resources', color: 'hover:text-secondary' },
+    { href: '/about', label: 'About', color: 'hover:text-accent' },
   ];
 
   return (
@@ -51,12 +83,12 @@ export default function Navbar() {
         </Link>
 
         {/* Desktop Navigation */}
-        <nav className="hidden md:flex items-center gap-8 text-sm font-medium">
+        <nav aria-label="Main" className="hidden md:flex items-center gap-8 text-sm font-medium">
           {navLinks.map((link) => (
             <Link 
               key={link.href}
               href={link.href} 
-              className={`text-gray-600 ${link.color} transition-colors`}
+              className={`text-gray-700 ${link.color} transition-colors`}
             >
               {link.label}
             </Link>
@@ -65,15 +97,18 @@ export default function Navbar() {
             href="/submit"
             className="px-5 py-2.5 rounded-full bg-accent text-white hover:bg-accent-hover transition-all shadow-sm hover:shadow-md hover:scale-105 active:scale-95"
           >
-            Share
+            Share your story
           </Link>
         </nav>
 
         {/* Mobile Menu Button */}
-        <button 
-          className="md:hidden z-50 p-2 -mr-2 text-gray-600 focus:outline-none"
+        <button
+          ref={menuButtonRef}
+          className="md:hidden z-50 p-3 -mr-3 text-gray-700"
           onClick={() => setIsOpen(!isOpen)}
-          aria-label="Toggle menu"
+          aria-label={isOpen ? 'Close menu' : 'Open menu'}
+          aria-expanded={isOpen}
+          aria-controls="mobile-menu"
         >
           <div className="w-6 h-5 relative flex flex-col justify-between">
             <motion.span 
@@ -97,6 +132,11 @@ export default function Navbar() {
         {isOpen && (
           <motion.div
             key="mobile-nav"
+            id="mobile-menu"
+            ref={menuRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu"
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
@@ -104,7 +144,7 @@ export default function Navbar() {
             className="fixed inset-0 z-40 bg-[var(--color-background)] md:hidden pt-24 px-6 flex flex-col gap-8 h-screen w-full overflow-hidden"
             style={{ backgroundColor: 'var(--color-background)' }} // Fallback
           >
-            <div className="flex flex-col gap-6">
+            <nav aria-label="Mobile" className="flex flex-col gap-6">
               {navLinks.map((link, i) => (
                 <motion.div
                   key={link.href}
@@ -121,7 +161,7 @@ export default function Navbar() {
                   </Link>
                 </motion.div>
               ))}
-            </div>
+            </nav>
 
             <motion.div
               initial={{ opacity: 0, y: 20 }}

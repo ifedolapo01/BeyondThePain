@@ -36,7 +36,9 @@ const admin = () => env.authenticatedContext("admin1").firestore();
 
 const validStory = (overrides = {}) => ({
   title: "My story",
-  category: "Patient",
+  contributorType: "parent",
+  topic: "hospital-experiences",
+  summary: "A short description",
   snippet: "Short",
   story: "The full story",
   authorName: "Anonymous",
@@ -79,6 +81,8 @@ beforeEach(async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     await setDoc(doc(db, "admins/admin1"), { note: "test admin" });
+    await setDoc(doc(db, "topics/hospital-experiences"), { name: "Hospital Experiences", description: "", order: 1, active: true });
+    await setDoc(doc(db, "topics/retired-topic"), { name: "Old", description: "", order: 2, active: false });
     await setDoc(doc(db, "stories/published"), { title: "P", status: "published", createdAt: new Date(), empathyCount: 2 });
     await setDoc(doc(db, "stories/legacy"), { title: "L", createdAt: new Date() });
     await setDoc(doc(db, "stories/pending"), { title: "Q", status: "pending", createdAt: new Date() });
@@ -151,6 +155,24 @@ describe("story submissions", () => {
   it("rejects a video in the image list and an image as the video", async () => {
     await assertFails(setDoc(doc(anon(), `stories/${STORY_ID}`), validStory({ mediaUrls: [blobUrl("stories", STORY_ID, "mp4")] })));
     await assertFails(setDoc(doc(anon(), `stories/${STORY_ID}`), validStory({ videoUrl: blobUrl("stories", STORY_ID, "jpg") })));
+  });
+  it("accepts a story without a topic", async () => {
+    await assertSucceeds(setDoc(doc(collection(anon(), "stories")), validStory({ topic: null })));
+    const withoutOptional = validStory();
+    delete withoutOptional.topic;
+    delete withoutOptional.summary;
+    await assertSucceeds(setDoc(doc(collection(anon(), "stories")), withoutOptional));
+  });
+  it("rejects unknown or inactive topics", async () => {
+    await assertFails(setDoc(doc(collection(anon(), "stories")), validStory({ topic: "made-up-topic" })));
+    await assertFails(setDoc(doc(collection(anon(), "stories")), validStory({ topic: "retired-topic" })));
+  });
+  it("rejects an unknown contributor type or the legacy category field", async () => {
+    await assertFails(setDoc(doc(collection(anon(), "stories")), validStory({ contributorType: "admin" })));
+    await assertFails(setDoc(doc(collection(anon(), "stories")), validStory({ category: "Patient" })));
+  });
+  it("rejects an overlong summary", async () => {
+    await assertFails(setDoc(doc(collection(anon(), "stories")), validStory({ summary: "x".repeat(301) })));
   });
   it("rejects a story that tries to publish itself", async () => {
     await assertFails(setDoc(doc(collection(anon(), "stories")), validStory({ status: "published" })));
@@ -248,6 +270,32 @@ describe("resource submissions", () => {
   });
   it("blocks the public from editing resources", async () => {
     await assertFails(updateDoc(doc(anon(), "resources/r1"), { title: "changed" }));
+  });
+});
+
+describe("topics", () => {
+  const topic = { name: "New topic", description: "d", order: 3, active: true };
+  it("anyone can read topics", async () => {
+    await assertSucceeds(getDocs(collection(anon(), "topics")));
+  });
+  it("only admins can create or change topics", async () => {
+    await assertFails(setDoc(doc(anon(), "topics/new-topic"), topic));
+    await assertFails(setDoc(doc(user(), "topics/new-topic"), topic));
+    await assertSucceeds(setDoc(doc(admin(), "topics/new-topic"), topic));
+    await assertSucceeds(updateDoc(doc(admin(), "topics/new-topic"), { active: false }));
+  });
+  it("rejects malformed topics", async () => {
+    await assertFails(setDoc(doc(admin(), "topics/Bad ID"), topic));
+    await assertFails(setDoc(doc(admin(), "topics/ok-id"), { ...topic, order: "1" }));
+    await assertFails(setDoc(doc(admin(), "topics/ok-id"), { ...topic, extra: true }));
+  });
+});
+
+describe("related stories", () => {
+  it("public can query published stories by topic or contributor type", async () => {
+    await assertSucceeds(getDocs(query(collection(anon(), "stories"), where("status", "==", "published"), where("topic", "==", "x"))));
+    await assertSucceeds(getDocs(query(collection(anon(), "stories"), where("status", "==", "published"), where("category", "==", "Patient"))));
+    await assertFails(getDocs(query(collection(anon(), "stories"), where("topic", "==", "x"))));
   });
 });
 

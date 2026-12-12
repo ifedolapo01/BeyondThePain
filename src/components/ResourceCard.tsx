@@ -60,11 +60,11 @@ export default function ResourceCard({ resource }: { resource: Resource }) {
 
         {(resource.createdAt || resource.authorName) && (
           <div className="mt-6 pt-4 border-t border-gray-50 flex justify-between items-center gap-4">
-             <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">
+             <span className="text-[10px] text-gray-600 font-bold uppercase tracking-widest">
                {resource.authorName || "Anonymous"}
              </span>
              {resource.createdAt && (
-               <span className="text-[10px] text-gray-300 font-medium whitespace-nowrap">
+               <span className="text-[10px] text-gray-600 font-medium whitespace-nowrap">
                  {new Date(resource.createdAt.seconds * 1000).toLocaleDateString()}
                </span>
              )}
