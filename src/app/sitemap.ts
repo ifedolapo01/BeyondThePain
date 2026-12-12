@@ -1,5 +1,6 @@
 import { MetadataRoute } from 'next';
 import { listPublishedStoryIds } from '@/lib/firestore-rest';
+import { getPublishedCollections } from '@/lib/collections-server';
 
 // Rebuilt at most once an hour, so new stories appear without a redeploy.
 export const revalidate = 3600;
@@ -20,6 +21,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.error('Sitemap: could not list stories', e);
   }
 
+  // Published collections. A collection whose stories have all been archived
+  // still answers 404, which search engines handle fine.
+  let collections: MetadataRoute.Sitemap = [];
+  try {
+    collections = (await getPublishedCollections())
+      .filter((c) => c.storyIds.length > 0)
+      .map((c) => ({
+        url: `${baseUrl}/collections/${c.slug}`,
+        changeFrequency: 'weekly' as const,
+        priority: 0.6,
+      }));
+  } catch (e) {
+    console.error('Sitemap: could not list collections', e);
+  }
+
   return [
     {
       url: baseUrl,
@@ -32,6 +48,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(),
       changeFrequency: 'daily',
       priority: 0.8,
+    },
+    {
+      url: `${baseUrl}/collections`,
+      lastModified: new Date(),
+      changeFrequency: 'weekly',
+      priority: 0.7,
     },
     {
       url: `${baseUrl}/encouragement`,
@@ -69,6 +91,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'monthly',
       priority: 0.3,
     },
+    ...collections,
     ...stories,
   ];
 }

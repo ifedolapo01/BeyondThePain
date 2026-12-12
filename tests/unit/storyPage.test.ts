@@ -49,3 +49,23 @@ describe("excerptText", () => {
     assert.ok(out.endsWith("word…"), out);
   });
 });
+
+import { collectionSlug, isValidCollectionSlug, SUGGESTED_COLLECTIONS } from "../../src/lib/collections.ts";
+
+describe("collectionSlug", () => {
+  it("makes readable, rule-compatible IDs", () => {
+    assert.equal(collectionSlug("What I Wish My Teachers Knew"), "what-i-wish-my-teachers-knew");
+    assert.equal(collectionSlug("  Parents & Caregivers!  "), "parents-and-caregivers");
+    assert.equal(collectionSlug("Café – Ünïcode"), "cafe-unicode");
+  });
+  it("never exceeds 60 characters or ends with a hyphen", () => {
+    const s = collectionSlug("word ".repeat(30));
+    assert.ok(s.length <= 60 && !s.endsWith("-") && isValidCollectionSlug(s), s);
+  });
+  it("every suggested collection has a valid slug", () => {
+    for (const c of SUGGESTED_COLLECTIONS) assert.ok(isValidCollectionSlug(collectionSlug(c.title)), c.title);
+  });
+  it("rejects bad slugs", () => {
+    for (const bad of ["", "Upper", "a--b", "-a", "a-", "a/b", "x".repeat(61)]) assert.equal(isValidCollectionSlug(bad), false, bad);
+  });
+});

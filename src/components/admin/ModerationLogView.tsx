@@ -24,6 +24,8 @@ const ACTION_LABEL: Record<string, string> = {
   edit: "Edited",
   resolve: "Resolved reports",
   dismiss: "Dismissed reports",
+  create: "Created",
+  delete: "Deleted",
 };
 
 const PAGE = 100;
@@ -35,6 +37,7 @@ function linkFor(path: string): string | null {
   if (parts[0] === "library" && parts[1]) return `/resources/${parts[1]}`;
   if (parts[0] === "resources" && parts[1]) return `/resources?view=tips#${parts[1]}`;
   if (parts[0] === "encouragement" && parts[1]) return `/encouragement#note-${parts[1]}`;
+  if (parts[0] === "storyCollections" && parts[1]) return `/collections/${parts[1]}`;
   return null;
 }
 
@@ -45,6 +48,7 @@ function describeTarget(path: string): string {
   if (parts[0] === "library") return "Library entry";
   if (parts[0] === "encouragement") return "Encouragement note";
   if (parts[0] === "resourceSuggestions") return "Resource suggestion";
+  if (parts[0] === "storyCollections") return "Story collection";
   return parts[0] || "Item";
 }
 
