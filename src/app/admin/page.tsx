@@ -18,7 +18,6 @@ import {
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { db, auth } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useIdleAuth } from '@/hooks/useIdleAuth';
 import { STATUS, effectiveStatus } from '@/lib/moderation';
 import { contributorLabel, contributorTypeOf, type ContributorTypeId, type Topic } from '@/lib/taxonomy';
@@ -31,20 +30,12 @@ import { syncOwnerStatus } from '@/lib/submissions';
 import ReportsQueue from '@/components/admin/ReportsQueue';
 import ModerationLogView from '@/components/admin/ModerationLogView';
 import AdminInsights from '@/components/admin/AdminInsights';
-import AdminOverview from '@/components/admin/AdminOverview';
+import AdminNav, { SECTION_INFO, Segmented, useAdminCounts, type AdminSection } from '@/components/admin/AdminNav';
 import ContentEditor from '@/components/admin/ContentEditor';
 
 type Tab = 'stories' | 'resources' | 'comments' | 'topics' | 'prompts' | 'library' | 'reports' | 'log' | 'insights';
 /** Tabs that manage their own data instead of the moderation queue. */
 const MANAGER_TABS: Tab[] = ['reports', 'library', 'topics', 'prompts', 'log', 'insights'];
-const MANAGER_TAB_LABEL: Partial<Record<Tab, string>> = {
-  reports: 'Reports',
-  library: 'Library',
-  topics: 'Topics',
-  prompts: 'Prompts',
-  log: 'Log',
-  insights: 'Insights',
-};
 type ViewMode = 'pending' | 'active' | 'archived';
 type ModerationAction = 'approve' | 'reject' | 'archive';
 type AdminState = 'checking' | 'admin' | 'not-admin';
@@ -84,6 +75,14 @@ interface CommentItem {
   content: string;
   status?: string;
   moderationReason?: string;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** "1 story and 3 comments": lists only the non-zero counts. */
+function listCounts(parts: [number, string, string][]) {
+  const words = parts.filter(([n]) => n > 0).map(([n, one, many]) => plural(n, one, many));
+  return words.length <= 1 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
 }
 
 export default function AdminDashboard() {
@@ -438,9 +437,8 @@ export default function AdminDashboard() {
         await batch.commit();
       }
       const summary =
-        `${legacy.stories.length} stories, ${legacy.resources.length} resources and ` +
-        `${legacy.comments.length} comments marked as published; ` +
-        `${legacy.heldResources.length} negative hospital reviews moved to Pending for review.`;
+        `${listCounts([[legacy.stories.length, 'story', 'stories'], [legacy.resources.length, 'tip', 'tips'], [legacy.comments.length, 'comment', 'comments']]) || 'Nothing'} marked as published` +
+        (legacy.heldResources.length ? `; ${plural(legacy.heldResources.length, 'negative hospital review', 'negative hospital reviews')} moved to Pending for review.` : '.');
       const logBatch = writeBatch(db);
       logBatch.set(doc(collection(db, 'moderationLog')), {
         action: 'backfill',
@@ -478,6 +476,8 @@ export default function AdminDashboard() {
       (item.authorName || '').toLowerCase().includes(query)
     );
   });
+
+  const counts = useAdminCounts(`${activeTab}-${viewMode}-${overviewKey}-${items.length}`);
 
   // Auto-logout after 5 minutes of inactivity
   const { timeRemaining } = useIdleAuth(300000, handleLogout);
@@ -519,502 +519,387 @@ export default function AdminDashboard() {
     ? legacy.stories.length + legacy.resources.length + legacy.heldResources.length + legacy.comments.length
     : 0;
 
+  const section: AdminSection = activeTab === 'comments' ? 'stories' : activeTab;
+  const info = SECTION_INFO[section];
+  const isQueue = section === 'stories' || section === 'resources';
+  const queueView = activeTab === 'comments' ? 'comments' : viewMode;
+  const itemNoun = activeTab === 'comments' ? 'comments' : activeTab === 'stories' ? 'stories' : 'tips';
+  const emptyTitle = searchQuery
+    ? 'Nothing matches your search'
+    : activeTab === 'comments'
+      ? 'No removed comments'
+      : viewMode === 'pending'
+        ? `No ${itemNoun} waiting for review`
+        : viewMode === 'active'
+          ? `No published ${itemNoun}`
+          : `No archived or rejected ${itemNoun}`;
+
+  const selectSection = (s: AdminSection) => {
+    setActiveTab(s);
+    if (s === 'stories' || s === 'resources') setViewMode('pending');
+    setExpandedItemId(null);
+    setSearchQuery('');
+  };
+
+  const setQueueView = (v: ViewMode | 'comments') => {
+    setExpandedItemId(null);
+    if (v === 'comments') {
+      setActiveTab('comments');
+      return;
+    }
+    if (activeTab === 'comments') setActiveTab('stories');
+    setViewMode(v);
+  };
+
+  const chip = 'inline-flex items-center text-xs font-medium px-2 py-0.5 rounded-full border';
+
   return (
-    <div className="max-w-6xl mx-auto py-10 px-4">
+    <div className="max-w-7xl mx-auto px-4 pt-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-12">
-        <div className="flex-1">
-          <h1 className="text-3xl font-black text-gray-900 leading-none">Moderation <span className="text-accent">Desk</span></h1>
-          <p className="text-gray-500 mt-2">Managing community health and safety</p>
-          
-          {/* Admin Search Bar */}
-          <div className="mt-6 max-w-md relative group">
-            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-              <svg className="h-4 w-4 text-gray-600 group-focus-within:text-accent transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-            </div>
-            <input
-              type="text"
-              placeholder="Search by ID, Title, Author or Content..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="block w-full pl-10 pr-4 py-2.5 bg-white border border-gray-100 rounded-xl leading-5 focus:outline-none focus:ring-2 focus:ring-accent/10 focus:border-accent transition-all shadow-sm text-xs font-medium"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-600 hover:text-gray-600"
-              >
-                <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            )}
-          </div>
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 mb-8 border-b border-gray-200">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Moderation desk</h1>
+          <p className="text-sm text-gray-600">Keeping Beyond the Pain safe and welcoming.</p>
         </div>
-        
-        <div className="flex items-center gap-4 bg-white p-2 rounded-2xl border border-gray-100 shadow-sm transition-all hover:shadow-md h-fit">
-          <div className="hidden sm:block text-right px-2">
-            <p className="text-xs font-bold text-gray-900">{user.email}</p>
-            <p className="text-[10px] text-gray-600 uppercase tracking-widest font-black">Admin Access</p>
+        <div className="flex items-center gap-3 text-sm">
+          <div className="text-right">
+            <p className="font-medium text-gray-900">{user.email}</p>
+            <p className={timeRemaining < 60000 ? 'text-red-700 font-semibold' : 'text-gray-600'}>
+              <span aria-live={timeRemaining < 60000 ? 'polite' : 'off'}>Signs out in {formatTime(timeRemaining)} if idle</span>
+            </p>
           </div>
-
-          <div className={`px-4 py-2.5 rounded-xl text-[10px] font-black transition-all border ${
-            timeRemaining < 60000 
-              ? 'bg-red-50 text-red-600 border-red-100 animate-pulse' 
-              : 'bg-gray-50 text-gray-500 border-transparent'
-          }`}>
-            SESSION EXPIRES: {formatTime(timeRemaining)}
-          </div>
-
-          <button 
+          <button
             onClick={handleLogout}
-            className="px-5 py-2.5 bg-gray-50 hover:bg-red-50 hover:text-red-600 rounded-xl text-sm font-bold transition-all"
+            className="px-4 py-2 rounded-lg border border-gray-200 bg-white text-gray-800 font-medium hover:border-gray-400"
           >
-            Sign Out
+            Sign out
           </button>
         </div>
-      </div>
+      </header>
 
-      <AdminOverview
-        refreshKey={`${activeTab}-${viewMode}-${overviewKey}`}
-        onOpen={(target) => {
-          setExpandedItemId(null);
-          setSearchQuery('');
-          if (target === 'stories' || target === 'resources') {
-            setActiveTab(target);
-            setViewMode('pending');
-          } else {
-            setActiveTab(target);
-          }
-        }}
-      />
+      <div className="lg:flex lg:gap-8">
+        <AdminNav active={section} counts={counts} onSelect={selectSection} />
 
-      {/* Controls */}
-      <div className="flex flex-col gap-4 mb-8">
-        <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
-          {/* Tabs */}
-          <div className="flex flex-wrap gap-1 bg-gray-100 p-1.5 rounded-2xl w-fit max-w-full">
-          {(['stories', 'resources', 'comments'] as Tab[])
-            .filter(tab => tab !== 'comments' || viewMode === 'archived')
-            .map((tab) => (
-            <button
-              key={tab}
-              onClick={() => { setActiveTab(tab); setExpandedItemId(null); }}
-              className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all ${
-                activeTab === tab 
-                  ? 'bg-white text-gray-900 shadow-sm' 
-                  : 'text-gray-500 hover:text-gray-700'
-              }`}
-            >
-              {tab === 'resources' ? 'Tips' : tab.charAt(0).toUpperCase() + tab.slice(1)}
-            </button>
-          ))}
-          {MANAGER_TABS.map((tab) => (
-            <button
-              key={tab}
-              onClick={() => { setActiveTab(tab); setExpandedItemId(null); }}
-              className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all ${
-                activeTab === tab ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-800'
-              }`}
-            >
-              {MANAGER_TAB_LABEL[tab]}
-            </button>
-          ))}
+        <div className="flex-1 min-w-0">
+          {/* Section header */}
+          <div className="mb-6">
+            <h2 className="text-xl font-bold text-gray-900">{info.title}</h2>
+            <p className="text-sm text-gray-600 mt-1">{info.description}</p>
           </div>
 
-          {/* View Mode Toggle */}
-          {!MANAGER_TABS.includes(activeTab) && (
-          <div className="flex bg-white items-center p-1 rounded-2xl border border-gray-100 shadow-sm w-fit">
-          <button
-            onClick={() => { if (activeTab === 'comments') setActiveTab('stories'); setViewMode('pending'); setExpandedItemId(null); }}
-            className={`px-6 py-2 rounded-xl text-xs font-bold transition-all ${
-              viewMode === 'pending'
-                ? 'bg-amber-50 text-amber-800'
-                : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            Pending
-          </button>
-          <button
-            onClick={() => { if (activeTab === 'comments') setActiveTab('stories'); setViewMode('active'); setExpandedItemId(null); }}
-            className={`px-6 py-2 rounded-xl text-xs font-bold transition-all ${
-              viewMode === 'active' 
-                ? 'bg-green-50 text-green-700' 
-                : 'text-gray-600 hover:text-gray-600'
-            }`}
-          >
-            Published
-          </button>
-          <button
-            onClick={() => { setViewMode('archived'); setExpandedItemId(null); }}
-            className={`px-6 py-2 rounded-xl text-xs font-bold transition-all ${
-              viewMode === 'archived' 
-                ? 'bg-red-50 text-red-700' 
-                : 'text-gray-600 hover:text-gray-600'
-            }`}
-          >
-            Archived &amp; rejected
-          </button>
-          </div>
-          )}
-        </div>
-      </div>
-
-      {legacy && legacyTotal > 0 && (
-        <div className="mb-8 p-6 rounded-3xl border border-amber-200 bg-amber-50">
-          <h2 className="text-lg font-black text-amber-950 mb-2">One-time setup: existing content</h2>
-          <p className="text-sm text-amber-900 leading-relaxed mb-4">
-            {legacy.stories.length} stories, {legacy.resources.length + legacy.heldResources.length} resources and{' '}
-            {legacy.comments.length} comments were created before review statuses existed. Until they are
-            updated they won&apos;t show in public lists. They will be marked as published, except{' '}
-            {legacy.heldResources.length} negative (&ldquo;Be Wary&rdquo;) hospital reviews, which will move to
-            Pending for you to review. Nothing is deleted.
-          </p>
-          <button
-            onClick={handleBackfill}
-            disabled={isBackfilling}
-            className="px-5 py-2.5 rounded-xl bg-amber-900 text-white text-sm font-bold hover:bg-amber-950 transition-colors disabled:opacity-60"
-          >
-            {isBackfilling ? 'Updating…' : `Update ${legacyTotal} items`}
-          </button>
-        </div>
-      )}
-
-      <div aria-live="polite">
-        {backfillResult && (
-          <p className="mb-6 p-4 rounded-2xl bg-green-50 border border-green-100 text-sm text-green-800">{backfillResult}</p>
-        )}
-        {actionError && (
-          <p role="alert" className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-100 text-sm text-red-700">{actionError}</p>
-        )}
-      </div>
-
-      {activeTab === 'reports' ? (
-        <ReportsQueue onChanged={() => setOverviewKey((k) => k + 1)} />
-      ) : activeTab === 'log' ? (
-        <ModerationLogView />
-      ) : activeTab === 'insights' ? (
-        <AdminInsights />
-      ) : activeTab === 'library' ? (
-        <LibraryManager />
-      ) : activeTab === 'prompts' ? (
-        <PromptManager />
-      ) : activeTab === 'topics' ? (
-        <TopicManager />
-      ) : (
-      /* Content List */
-      <div className="space-y-4 min-h-[400px]">
-        {isFetching ? (
-          <div className="bg-white rounded-3xl border border-gray-100 flex flex-col items-center justify-center py-24">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-accent mb-4"></div>
-            <p className="text-gray-600 font-medium">Scanning database...</p>
-          </div>
-        ) : fetchError ? (
-          <div className="bg-red-50 rounded-3xl border border-red-100 p-12 text-center">
-            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mb-6 mx-auto">
-              <svg className="w-8 h-8 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
-            </div>
-            <h3 className="text-lg font-bold text-red-900 mb-2">Database Index Required</h3>
-            <p className="text-red-700 text-sm max-w-md mx-auto mb-6">
-              {fetchError}
-            </p>
-            <button 
-              onClick={() => fetchData()}
-              className="px-6 py-2 bg-red-600 text-white rounded-xl text-sm font-bold shadow-lg shadow-red-600/20 hover:bg-red-700 transition-all"
-            >
-              Retry Connection
-            </button>
-          </div>
-        ) : filteredItems.length === 0 ? (
-          <div className="bg-white rounded-3xl border border-gray-100 flex flex-col items-center justify-center py-32 text-center px-4">
-            <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mb-6">
-              <svg className="w-10 h-10 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={searchQuery ? "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" : "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"} />
-              </svg>
-            </div>
-            <h3 className="text-xl font-bold text-gray-900 mb-2">
-              {searchQuery ? 'No matching items found' : `No ${viewMode === 'active' ? 'published' : viewMode} ${activeTab}`}
-            </h3>
-            <p className="text-gray-500 max-w-sm">
-              {searchQuery 
-                ? "Try adjusting your search query or switching tabs."
-                : "Everything looks clean in this section."
-              }
-            </p>
-            {searchQuery && (
+          {legacy && legacyTotal > 0 && (
+            <div className="mb-6 p-5 rounded-xl border border-amber-200 bg-amber-50">
+              <h3 className="font-semibold text-amber-950 mb-1">One-time setup: existing content</h3>
+              <p className="text-sm text-amber-900 leading-relaxed mb-3">
+                {listCounts([
+                  [legacy.stories.length, 'story', 'stories'],
+                  [legacy.resources.length + legacy.heldResources.length, 'tip', 'tips'],
+                  [legacy.comments.length, 'comment', 'comments'],
+                ])}{' '}
+                {legacyTotal === 1 ? 'was' : 'were'} created before review statuses existed, so {legacyTotal === 1 ? "it doesn't" : "they don't"} show
+                in public lists yet. Updating marks {legacyTotal === 1 ? 'it' : 'them'} as published
+                {legacy.heldResources.length > 0 &&
+                  `, except ${plural(legacy.heldResources.length, 'negative (“Be Wary”) hospital review', 'negative (“Be Wary”) hospital reviews')}, which will wait in Pending for you to review`}
+                . Nothing is deleted.
+              </p>
               <button
-                onClick={() => setSearchQuery('')}
-                className="mt-6 text-accent font-bold hover:underline text-sm"
+                onClick={handleBackfill}
+                disabled={isBackfilling}
+                className="px-4 py-2 rounded-lg bg-amber-900 text-white text-sm font-semibold hover:bg-amber-950 disabled:opacity-60"
               >
-                Clear Search Results
+                {isBackfilling ? 'Updating…' : `Update ${plural(legacyTotal, 'item', 'items')}`}
               </button>
+            </div>
+          )}
+
+          <div aria-live="polite">
+            {backfillResult && (
+              <p className="mb-6 p-4 rounded-xl bg-green-50 border border-green-100 text-sm text-green-800">{backfillResult}</p>
+            )}
+            {actionError && (
+              <p role="alert" className="mb-6 p-4 rounded-xl bg-red-50 border border-red-100 text-sm text-red-700">{actionError}</p>
             )}
           </div>
-        ) : (
-          filteredItems.map((item) => (
-            <motion.div 
-              key={item.id}
-              layout
-              className={`bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden transition-all duration-300 ${
-                expandedItemId === item.id ? 'ring-2 ring-accent/20 border-accent/20' : 'hover:shadow-md'
-              }`}
-            >
-              <div className="p-6">
-                <div className="flex justify-between items-start gap-6">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-2">
-                       <span className="text-[10px] uppercase tracking-widest font-black px-2 py-1 bg-gray-100 text-gray-600 rounded-md">
-                        {item.isComment ? 'comment' : activeTab === 'stories' ? 'story' : 'resource'} ID: {item.id.slice(0, 8)}
-                      </span>
-                      {item.isComment && (
-                        <span className="text-[10px] uppercase tracking-widest font-black px-2 py-1 bg-red-50 text-red-600 rounded-md">
-                          Archived Comment
-                        </span>
-                      )}
-                      {!item.isComment && viewMode === 'archived' && (
-                        <span className="text-[10px] uppercase tracking-widest font-black px-2 py-1 bg-red-50 text-red-600 rounded-md">
-                          {item.status === STATUS.rejected ? 'Rejected' : 'Archived'}
-                        </span>
-                      )}
-                      {item.featured && (
-                        <span className="text-[10px] uppercase tracking-widest font-black px-2 py-1 bg-amber-50 text-amber-800 rounded-md">
-                          Featured
-                        </span>
-                      )}
-                      {item.sentiment === 'Wary' && (
-                        <span className="text-[10px] uppercase tracking-widest font-black px-2 py-1 bg-orange-50 text-orange-700 rounded-md">
-                          Negative provider review
-                        </span>
-                      )}
-                      {(item.authorName) && (
-                        <span className="text-xs font-bold text-gray-600">by {item.authorName}</span>
-                      )}
-                    </div>
-                    
-                    {item.isComment && item.parentStoryId && (
-                      <p className="text-[10px] text-gray-600 font-bold mb-2 uppercase tracking-wide">
-                        Parent Story: <span className="text-gray-600">{item.parentStoryId}</span>
-                      </p>
-                    )}
-                    
-                    {item.contributorType && (
-                      <p className="text-xs font-semibold text-gray-600 mb-1">
-                        {contributorLabel(item.contributorType)}
-                        {item.topic ? ` · ${topics.find(t => t.id === item.topic)?.name ?? item.topic}` : ' · No topic'}
-                      </p>
-                    )}
-                    {item.title && <h3 className="text-lg font-bold text-gray-900 mb-2 leading-tight">{item.title}</h3>}
-                    <p className={`text-gray-600 text-sm leading-relaxed max-w-3xl ${expandedItemId === item.id ? '' : 'line-clamp-2'}`}>
-                      {item.content || item.story || item.snippet}
-                    </p>
-                    
-                    {item.moderationReason && (
-                      <div className="mt-4 p-4 bg-red-50/50 border border-red-100 rounded-2xl">
-                        <p className="text-[10px] uppercase tracking-widest font-black text-red-500 mb-1">Moderation Reason</p>
-                        <p className="text-red-700 text-sm italic">&ldquo;{item.moderationReason}&rdquo;</p>
-                      </div>
-                    )}
-                  </div>
 
-                  <div className="flex flex-col gap-2 shrink-0">
-                    <button
-                      onClick={() => setExpandedItemId(expandedItemId === item.id ? null : item.id)}
-                      className="px-4 py-2 bg-gray-50 text-gray-700 hover:bg-gray-100 rounded-xl text-xs font-bold transition-all whitespace-nowrap"
-                    >
-                      {expandedItemId === item.id ? 'Close' : 'Read Full'}
-                    </button>
-                    {viewMode === 'pending' && (
-                      <>
-                        <button
-                          onClick={() => handleApprove(item)}
-                          disabled={busyItemId === item.id}
-                          className="px-4 py-2 bg-green-600 text-white hover:bg-green-700 rounded-xl text-xs font-bold transition-all disabled:opacity-60"
-                        >
-                          {busyItemId === item.id ? 'Approving…' : 'Approve'}
-                        </button>
-                        <button
-                          onClick={() => setArchiveTarget({id: item.id, type: item.type, action: 'reject'})}
-                          className="px-4 py-2 bg-white border border-gray-200 text-gray-600 hover:bg-red-50 hover:text-red-600 hover:border-red-100 rounded-xl text-xs font-bold transition-all"
-                        >
-                          Reject
-                        </button>
-                      </>
-                    )}
-                    {viewMode === 'active' && item.type === 'stories' && !item.isComment && (
-                      <button
-                        onClick={() => handleToggleFeatured(item)}
-                        disabled={busyItemId === item.id}
-                        aria-pressed={!!item.featured}
-                        className="px-4 py-2 bg-white border border-amber-200 text-amber-800 hover:bg-amber-50 rounded-xl text-xs font-bold transition-all disabled:opacity-60 whitespace-nowrap"
-                      >
-                        {busyItemId === item.id ? 'Saving…' : item.featured ? 'Unfeature' : 'Feature'}
-                      </button>
-                    )}
-                    {viewMode === 'active' && (
-                      <button
-                        onClick={() => setArchiveTarget({id: item.id, type: item.type, action: 'archive'})}
-                        className="px-4 py-2 bg-white border border-gray-200 text-gray-500 hover:bg-red-50 hover:text-red-600 hover:border-red-100 rounded-xl text-xs font-bold transition-all"
-                      >
-                        Archive
-                      </button>
-                    )}
-                  </div>
+          {section === 'reports' ? (
+            <ReportsQueue onChanged={() => setOverviewKey((k) => k + 1)} />
+          ) : section === 'log' ? (
+            <ModerationLogView />
+          ) : section === 'insights' ? (
+            <AdminInsights />
+          ) : section === 'library' ? (
+            <LibraryManager onChanged={() => setOverviewKey((k) => k + 1)} />
+          ) : section === 'prompts' ? (
+            <PromptManager />
+          ) : section === 'topics' ? (
+            <TopicManager />
+          ) : isQueue ? (
+            <>
+              {/* Queue controls */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
+                <Segmented
+                  label={`Which ${section === 'stories' ? 'stories' : 'tips'} to show`}
+                  value={queueView}
+                  onChange={setQueueView}
+                  options={[
+                    { value: 'pending', label: 'Pending' },
+                    { value: 'active', label: 'Published' },
+                    { value: 'archived', label: 'Archived & rejected' },
+                    ...(section === 'stories' ? [{ value: 'comments' as const, label: 'Removed comments' }] : []),
+                  ]}
+                />
+                <div className="relative md:w-72">
+                  <label htmlFor="admin-search" className="sr-only">Search this list</label>
+                  <svg aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                  <input
+                    id="admin-search"
+                    type="search"
+                    placeholder="Search title, text, author or ID"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent"
+                  />
                 </div>
+              </div>
 
-                {/* Expanded View Content (Comments for stories) */}
-                <AnimatePresence>
-                  {expandedItemId === item.id && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      className="mt-8 pt-8 border-t border-gray-50"
-                    >
-                      {item.type === 'stories' ? (
-                        <div>
-                          {!item.isComment && (
-                            <ContentEditor
-                              kind="stories"
-                              id={item.id}
-                              onSaved={(f) => setItems(prev => prev.map(i => i.id === item.id ? { ...i, title: f.title ?? i.title, story: f.story ?? i.story, snippet: f.snippet ?? i.snippet, authorName: f.authorName ?? i.authorName } : i))}
-                            />
-                          )}
-                          {!item.isComment && item.contributorType && (
-                            <StoryClassifier
-                              storyId={item.id}
-                              contributorType={item.contributorType}
-                              topic={item.topic ?? null}
-                              topics={topics}
-                              onSaved={(v) => setItems(prev => prev.map(i => i.id === item.id ? { ...i, ...v } : i))}
-                            />
-                          )}
-                          <div className="flex items-center justify-between mb-6">
-                            <h4 className="text-sm font-black text-gray-900 uppercase tracking-widest">User Comments</h4>
-                            <span className="text-[10px] text-gray-600 font-bold">{storyComments.length} Total</span>
+              <div className="space-y-3">
+                {isFetching ? (
+                  <div role="status" className="bg-white rounded-xl border border-gray-200 py-16 flex flex-col items-center">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-accent mb-3" aria-hidden="true"></div>
+                    <p className="text-sm text-gray-600">Loading…</p>
+                  </div>
+                ) : fetchError ? (
+                  <div role="alert" className="bg-red-50 rounded-xl border border-red-100 p-8 text-center">
+                    <h3 className="font-semibold text-red-900 mb-1">This list couldn&apos;t be loaded</h3>
+                    <p className="text-red-800 text-sm max-w-md mx-auto mb-4">{fetchError}</p>
+                    <button onClick={() => fetchData()} className="px-4 py-2 bg-red-700 text-white rounded-lg text-sm font-semibold hover:bg-red-800">
+                      Try again
+                    </button>
+                  </div>
+                ) : filteredItems.length === 0 ? (
+                  <div className="bg-white rounded-xl border border-dashed border-gray-300 py-16 text-center px-4">
+                    <h3 className="font-semibold text-gray-900">{emptyTitle}</h3>
+                    <p className="text-sm text-gray-600 mt-1">
+                      {searchQuery ? 'Try other words, or clear the search.' : 'All caught up.'}
+                    </p>
+                    {searchQuery && (
+                      <button onClick={() => setSearchQuery('')} className="mt-4 text-sm font-semibold text-accent hover:underline">
+                        Clear search
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  filteredItems.map((item) => {
+                    const expanded = expandedItemId === item.id;
+                    const date = item.createdAt?.seconds ? new Date(item.createdAt.seconds * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+                    return (
+                      <article
+                        key={item.id}
+                        className={`bg-white rounded-xl border transition-shadow ${expanded ? 'border-accent/40 shadow-md' : 'border-gray-200 hover:shadow-sm'}`}
+                      >
+                        <div className="p-5 flex flex-col md:flex-row md:items-start gap-4">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                              {item.isComment ? (
+                                <span className={`${chip} bg-red-50 text-red-800 border-red-200`}>Removed comment</span>
+                              ) : item.contributorType ? (
+                                <>
+                                  <span className={`${chip} bg-gray-50 text-gray-800 border-gray-200`}>{contributorLabel(item.contributorType)}</span>
+                                  <span className={`${chip} bg-gray-50 text-gray-700 border-gray-200`}>
+                                    {item.topic ? topics.find(t => t.id === item.topic)?.name ?? item.topic : 'No topic'}
+                                  </span>
+                                </>
+                              ) : (
+                                item.category && <span className={`${chip} bg-gray-50 text-gray-800 border-gray-200`}>{item.category}</span>
+                              )}
+                              {!item.isComment && viewMode === 'archived' && (
+                                <span className={`${chip} bg-red-50 text-red-800 border-red-200`}>{item.status === STATUS.rejected ? 'Rejected' : 'Archived'}</span>
+                              )}
+                              {item.featured && <span className={`${chip} bg-amber-50 text-amber-900 border-amber-200`}>Featured</span>}
+                              {item.sentiment === 'Wary' && <span className={`${chip} bg-orange-50 text-orange-900 border-orange-200`}>Negative provider review</span>}
+                            </div>
+                            {item.title && <h3 className="text-base font-semibold text-gray-900 leading-snug">{item.title}</h3>}
+                            <p className={`text-sm text-gray-700 leading-relaxed mt-1 whitespace-pre-line ${expanded ? '' : 'line-clamp-2'}`}>
+                              {item.content || item.story || item.snippet}
+                            </p>
+                            <p className="text-xs text-gray-600 mt-2">
+                              {item.authorName ? `By ${item.authorName}` : 'Anonymous'}
+                              {date ? ` · ${date}` : ''}
+                              {item.isComment && item.parentStoryId ? ` · on story ${item.parentStoryId}` : ''}
+                              <span className="text-gray-500"> · ID {item.id.slice(0, 8)}</span>
+                            </p>
+                            {item.moderationReason && (
+                              <p className="mt-3 text-sm text-red-800 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+                                <span className="font-semibold">Moderator note:</span> {item.moderationReason}
+                              </p>
+                            )}
                           </div>
 
-                          {isFetchingComments ? (
-                            <div className="py-8 flex justify-center">
-                              <div className="animate-spin h-6 w-6 border-b-2 border-accent/20 rounded-full"></div>
-                            </div>
-                          ) : storyComments.length === 0 ? (
-                            <p className="text-gray-600 text-sm italic py-4">No comments found for this story.</p>
-                          ) : (
-                            <div className="space-y-4">
-                              {storyComments.map(comment => (
-                                <div 
-                                  key={comment.id}
-                                  className={`p-4 rounded-2xl border transition-all ${
-                                    comment.status === 'archived' 
-                                      ? 'bg-red-50/20 border-red-100 opacity-70' 
-                                      : 'bg-gray-50/30 border-gray-100 hover:bg-gray-50/50'
-                                  }`}
+                          <div className="flex md:flex-col flex-wrap gap-2 shrink-0 md:w-36">
+                            {viewMode === 'pending' && !item.isComment && (
+                              <>
+                                <button
+                                  onClick={() => handleApprove(item)}
+                                  disabled={busyItemId === item.id}
+                                  className="px-3 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold hover:bg-green-800 disabled:opacity-60"
                                 >
-                                  <div className="flex justify-between items-start gap-4">
-                                    <div className="flex-1">
-                                      <div className="flex items-center gap-2 mb-1">
-                                        <span className="text-xs font-black text-gray-900">{comment.authorName}</span>
-                                        {comment.status === 'archived' && (
-                                          <span className="px-1.5 py-0.5 bg-red-100 text-red-600 text-[8px] uppercase font-black rounded">Archived</span>
-                                        )}
-                                      </div>
-                                      <p className="text-gray-600 text-sm">{comment.content}</p>
-                                      {comment.moderationReason && (
-                                        <p className="mt-2 text-[10px] text-red-500 italic">Reason: {comment.moderationReason}</p>
-                                      )}
-                                    </div>
-                                    
-                                    {comment.status !== 'archived' && (
-                                      <button 
-                                        onClick={() => setArchiveTarget({id: comment.id, type: 'comment', parentStoryId: item.id, action: 'archive'})}
-                                        className="text-[10px] font-black text-red-400 hover:text-red-600 uppercase tracking-tighter"
-                                      >
-                                        Archive
-                                      </button>
-                                    )}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          )}
+                                  {busyItemId === item.id ? 'Approving…' : 'Approve'}
+                                </button>
+                                <button
+                                  onClick={() => setArchiveTarget({ id: item.id, type: item.type, action: 'reject' })}
+                                  className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-gray-800 text-sm font-semibold hover:border-red-300 hover:text-red-800"
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            )}
+                            {viewMode === 'active' && item.type === 'stories' && !item.isComment && (
+                              <button
+                                onClick={() => handleToggleFeatured(item)}
+                                disabled={busyItemId === item.id}
+                                aria-pressed={!!item.featured}
+                                className="px-3 py-2 rounded-lg border border-amber-300 bg-white text-amber-900 text-sm font-semibold hover:bg-amber-50 disabled:opacity-60"
+                              >
+                                {busyItemId === item.id ? 'Saving…' : item.featured ? 'Unfeature' : 'Feature'}
+                              </button>
+                            )}
+                            {viewMode === 'active' && !item.isComment && (
+                              <button
+                                onClick={() => setArchiveTarget({ id: item.id, type: item.type, action: 'archive' })}
+                                className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-gray-800 text-sm font-semibold hover:border-red-300 hover:text-red-800"
+                              >
+                                Archive
+                              </button>
+                            )}
+                            {!item.isComment && (
+                              <button
+                                onClick={() => setExpandedItemId(expanded ? null : item.id)}
+                                aria-expanded={expanded}
+                                className="px-3 py-2 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-100"
+                              >
+                                {expanded ? 'Close' : 'Read Full'}
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      ) : (
-                        <div className="bg-gray-50/50 p-6 rounded-2xl">
-                          <ContentEditor
-                            kind="resources"
-                            id={item.id}
-                            onSaved={(f) => setItems(prev => prev.map(i => i.id === item.id ? { ...i, title: f.title ?? i.title, content: f.content ?? i.content, authorName: f.authorName ?? i.authorName } : i))}
-                          />
-                          <p className="text-xs text-gray-600 uppercase tracking-widest font-black mb-2">Category: {item.category}</p>
-                          <p className="text-gray-700 text-sm leading-relaxed">{item.content}</p>
-                        </div>
-                      )}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+
+                        {expanded && (
+                          <div className="px-5 pb-5 pt-5 border-t border-gray-100 space-y-6">
+                            {item.type === 'stories' ? (
+                              <>
+                                <ContentEditor
+                                  kind="stories"
+                                  id={item.id}
+                                  onSaved={(f) => setItems(prev => prev.map(i => i.id === item.id ? { ...i, title: f.title ?? i.title, story: f.story ?? i.story, snippet: f.snippet ?? i.snippet, authorName: f.authorName ?? i.authorName } : i))}
+                                />
+                                {item.contributorType && (
+                                  <StoryClassifier
+                                    storyId={item.id}
+                                    contributorType={item.contributorType}
+                                    topic={item.topic ?? null}
+                                    topics={topics}
+                                    onSaved={(v) => setItems(prev => prev.map(i => i.id === item.id ? { ...i, ...v } : i))}
+                                  />
+                                )}
+                                <section aria-label="Comments on this story">
+                                  <h4 className="text-sm font-semibold text-gray-900 mb-3">
+                                    Comments <span className="font-normal text-gray-600">({storyComments.length})</span>
+                                  </h4>
+                                  {isFetchingComments ? (
+                                    <p role="status" className="text-sm text-gray-600">Loading comments…</p>
+                                  ) : storyComments.length === 0 ? (
+                                    <p className="text-sm text-gray-600">No comments on this story.</p>
+                                  ) : (
+                                    <ul className="space-y-2">
+                                      {storyComments.map(comment => (
+                                        <li
+                                          key={comment.id}
+                                          className={`p-3 rounded-lg border flex items-start justify-between gap-4 ${comment.status === 'archived' ? 'bg-red-50/40 border-red-100' : 'bg-gray-50 border-gray-100'}`}
+                                        >
+                                          <div className="min-w-0">
+                                            <p className="text-sm font-semibold text-gray-900">
+                                              {comment.authorName}
+                                              {comment.status === 'archived' && <span className="ml-2 text-xs font-medium text-red-800">Removed</span>}
+                                            </p>
+                                            <p className="text-sm text-gray-700">{comment.content}</p>
+                                            {comment.moderationReason && <p className="mt-1 text-xs text-red-800">Note: {comment.moderationReason}</p>}
+                                          </div>
+                                          {comment.status !== 'archived' && (
+                                            <button
+                                              onClick={() => setArchiveTarget({ id: comment.id, type: 'comment', parentStoryId: item.id, action: 'archive' })}
+                                              className="shrink-0 text-sm font-semibold text-gray-700 hover:text-red-800"
+                                              aria-label={`Remove comment by ${comment.authorName}`}
+                                            >
+                                              Remove
+                                            </button>
+                                          )}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                </section>
+                              </>
+                            ) : (
+                              <ContentEditor
+                                kind="resources"
+                                id={item.id}
+                                onSaved={(f) => setItems(prev => prev.map(i => i.id === item.id ? { ...i, title: f.title ?? i.title, content: f.content ?? i.content, authorName: f.authorName ?? i.authorName } : i))}
+                              />
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })
+                )}
               </div>
-            </motion.div>
-          ))
-        )}
+            </>
+          ) : null}
+        </div>
       </div>
-      )}
 
-      {/* Archive Reason Modal */}
-      <AnimatePresence>
-        {archiveTarget && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-sm">
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-8"
-            >
-              <h2 className="text-2xl font-black text-gray-900 mb-2">
-                {archiveTarget.action === 'reject' ? 'Reason for rejection' : 'Reason for removal'}
-              </h2>
-              <p className="text-gray-600 mb-6 leading-relaxed">
-                Please state why this {archiveTarget.type === 'comment' ? 'comment' : archiveTarget.type === 'stories' ? 'story' : 'resource'} is being {archiveTarget.action === 'reject' ? 'rejected' : 'archived'}. This is only visible to admins and is kept in the moderation log.
-              </p>
-              
-              <label htmlFor="moderation-reason" className="sr-only">Reason</label>
-              <textarea
-                id="moderation-reason"
-                maxLength={2000}
-                autoFocus
-                placeholder="Content is demeaning, harmful language, off-topic..."
-                className="w-full h-32 p-4 bg-white border border-gray-200 rounded-2xl focus:ring-2 focus:ring-red-500/20 focus:border-red-500 outline-none transition-all text-sm mb-6"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              />
-
-              <div className="flex gap-3">
-                <button
-                  onClick={() => {
-                    setArchiveTarget(null);
-                    setReason('');
-                  }}
-                  className="flex-1 py-4 text-sm font-bold text-gray-500 hover:bg-gray-100 rounded-2xl transition-all"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleArchive}
-                  disabled={!reason.trim() || isArchiving}
-                  className="flex-[2] py-4 bg-red-600 text-white rounded-2xl text-sm font-bold shadow-lg shadow-red-600/20 hover:bg-red-700 transition-all disabled:opacity-50"
-                >
-                  {isArchiving
-                    ? 'Saving…'
-                    : archiveTarget.action === 'reject' ? 'Confirm rejection' : 'Confirm archive'}
-                </button>
-              </div>
-            </motion.div>
+      {/* Reason dialog for reject / archive */}
+      {archiveTarget && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-gray-900/40" role="presentation">
+          <div role="dialog" aria-modal="true" aria-labelledby="reason-title" className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6">
+            <h2 id="reason-title" className="text-lg font-bold text-gray-900 mb-1">
+              {archiveTarget.action === 'reject' ? 'Reason for rejection' : 'Reason for removal'}
+            </h2>
+            <p className="text-sm text-gray-600 mb-4">
+              Why is this {archiveTarget.type === 'comment' ? 'comment' : archiveTarget.type === 'stories' ? 'story' : 'tip'} being{' '}
+              {archiveTarget.action === 'reject' ? 'rejected' : 'removed'}? Only admins see this; it&apos;s kept in the moderation log.
+            </p>
+            <label htmlFor="moderation-reason" className="sr-only">Reason</label>
+            <textarea
+              id="moderation-reason"
+              maxLength={2000}
+              autoFocus
+              onKeyDown={(e) => { if (e.key === 'Escape') { setArchiveTarget(null); setReason(''); } }}
+              placeholder="For example: includes someone's full name; hurtful language; off-topic"
+              className="w-full h-28 p-3 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent/20 focus:border-accent outline-none text-sm mb-4"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => { setArchiveTarget(null); setReason(''); }}
+                className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-100"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleArchive}
+                disabled={!reason.trim() || isArchiving}
+                className="px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-semibold hover:bg-red-800 disabled:opacity-50"
+              >
+                {isArchiving ? 'Saving…' : archiveTarget.action === 'reject' ? 'Confirm rejection' : 'Confirm archive'}
+              </button>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
     </div>
   );
 }

@@ -20,7 +20,7 @@ function BarTable({ title, caption, rows, unit }: { title: string; caption?: str
   const max = Math.max(1, ...rows.map((r) => r.value));
   const total = rows.reduce((a, r) => a + r.value, 0);
   return (
-    <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6">
+    <section className="bg-white rounded-xl border border-gray-200 p-6">
       <h3 className="font-bold text-gray-900">{title}</h3>
       {caption && <p className="text-xs text-gray-600 mb-3">{caption}</p>}
       {total === 0 ? (
@@ -169,17 +169,11 @@ export default function AdminInsights() {
     })();
   }, []);
 
-  if (error) return <p role="alert" className="p-4 rounded-2xl bg-red-50 border border-red-100 text-sm text-red-700">Insights couldn&apos;t be loaded.</p>;
+  if (error) return <p role="alert" className="p-4 rounded-xl bg-red-50 border border-red-100 text-sm text-red-700">Insights couldn&apos;t be loaded.</p>;
   if (!data) return <p className="py-16 text-center text-gray-600">Working out the numbers…</p>;
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-black text-gray-900">Insights</h2>
-        <p className="text-sm text-gray-600">
-          For moderators only. These numbers help plan moderation and content; none of them are shown on the public site.
-        </p>
-      </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <BarTable title="Stories submitted" caption="Last 12 months, all statuses" rows={data.storiesByMonth} unit="stories" />
         <BarTable title="Community tips submitted" caption="Last 12 months, all statuses" rows={data.tipsByMonth} unit="tips" />
@@ -190,7 +184,7 @@ export default function AdminInsights() {
         <BarTable title="Library entries by category" caption="Published entries" rows={data.libraryByCategory} unit="entries" />
         <BarTable title="Community tips by category" caption="Published tips" rows={data.tipsByCategory} unit="tips" />
       </div>
-      <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6">
+      <section className="bg-white rounded-xl border border-gray-200 p-6">
         <h3 className="font-bold text-gray-900">Stories with the most reactions</h3>
         <p className="text-xs text-gray-600 mb-3">Useful when choosing community highlights. Not shown publicly.</p>
         {data.topStories.length === 0 ? (
