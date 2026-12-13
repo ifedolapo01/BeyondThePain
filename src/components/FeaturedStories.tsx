@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import StoryCard from "@/components/StoryCard";
-import { collection, getDocs, query, orderBy, limit, where } from "firebase/firestore";
+import { collection, query, orderBy, limit, where } from "firebase/firestore";
+import { getDocsOnline } from "@/lib/firestore-read";
 import { db } from "@/lib/firebase";
 import { STATUS } from "@/lib/moderation";
 import { toStorySummary, type StorySummary } from "@/lib/stories";
@@ -27,7 +28,7 @@ export default function FeaturedStories() {
           setFeatured(docs.map(toStorySummary));
           return;
         }
-        const newest = await getDocs(
+        const newest = await getDocsOnline(
           query(collection(db, "stories"), where("status", "==", STATUS.published), orderBy("createdAt", "desc"), limit(1))
         );
         setLatest(newest.docs[0] ? toStorySummary(newest.docs[0]) : null);

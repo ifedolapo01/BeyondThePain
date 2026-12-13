@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useId, useState } from "react";
 import Link from "next/link";
-import { collection, getDocs, limit, orderBy, query } from "firebase/firestore";
+import { collection, limit, orderBy, query } from "firebase/firestore";
+import { getDocsOnline } from "@/lib/firestore-read";
 import { auth, db } from "@/lib/firebase";
 
 interface Entry {
@@ -66,7 +67,7 @@ export default function ModerationLogView() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const snap = await getDocs(query(collection(db, "moderationLog"), orderBy("at", "desc"), limit(count)));
+      const snap = await getDocsOnline(query(collection(db, "moderationLog"), orderBy("at", "desc"), limit(count)));
       setEntries(
         snap.docs.map((d) => {
           const x = d.data();

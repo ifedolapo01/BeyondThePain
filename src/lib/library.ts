@@ -1,4 +1,5 @@
-import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
+import { collection, doc, query, where } from "firebase/firestore";
+import { getDocsOnline, getDocOnline } from "@/lib/firestore-read";
 import { db } from "@/lib/firebase";
 
 // The curated resource library. Entries are written by admins only; the public can
@@ -135,23 +136,27 @@ const newestFirst = (a: LibraryItem, b: LibraryItem) => (b.createdAtMs ?? 0) - (
 
 /** All published library entries, newest first. The library is curated, so it stays small. */
 export async function fetchPublishedLibrary(): Promise<LibraryItem[]> {
-  const snap = await getDocs(query(collection(db, "library"), where("status", "==", "published")));
+  const snap = await getDocsOnline(query(collection(db, "library"), where("status", "==", "published")));
   return snap.docs.map((d) => toLibraryItem(d.id, d.data())).sort(newestFirst);
 }
 
 /** Every library entry, including archived ones. Admins only (enforced by the rules). */
 export async function fetchAllLibrary(): Promise<LibraryItem[]> {
-  const snap = await getDocs(collection(db, "library"));
+  const snap = await getDocsOnline(collection(db, "library"));
   return snap.docs.map((d) => toLibraryItem(d.id, d.data())).sort(newestFirst);
 }
 
-/** Returns null when the entry doesn't exist or isn't public. */
+/**
+ * Returns null when the entry doesn't exist or isn't public. Throws when Firestore
+ * can't be reached, so the page can say "try again" rather than "not available".
+ */
 export async function fetchLibraryItem(id: string): Promise<LibraryItem | null> {
   try {
-    const snap = await getDoc(doc(db, "library", id));
+    const snap = await getDocOnline(doc(db, "library", id));
     return snap.exists() ? toLibraryItem(snap.id, snap.data()) : null;
-  } catch {
-    return null; // permission denied: archived
+  } catch (e) {
+    if ((e as { code?: string }).code === "permission-denied") return null; // archived
+    throw e;
   }
 }
 
@@ -178,7 +183,7 @@ export interface ResourceSuggestion {
 }
 
 export async function fetchSuggestions(): Promise<ResourceSuggestion[]> {
-  const snap = await getDocs(collection(db, "resourceSuggestions"));
+  const snap = await getDocsOnline(collection(db, "resourceSuggestions"));
   return snap.docs
     .map((d) => {
       const x = d.data();

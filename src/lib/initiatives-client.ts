@@ -5,14 +5,14 @@
 import {
   collection,
   doc,
-  getDocs,
   query,
   serverTimestamp,
   where,
   writeBatch,
   type DocumentReference,
-  type WriteBatch,
+  type WriteBatch
 } from "firebase/firestore";
+import { getDocsOnline } from "@/lib/firestore-read";
 import { auth, db } from "@/lib/firebase";
 import { initiativeFrom, type Initiative } from "@/lib/initiatives";
 
@@ -20,13 +20,13 @@ const COLLECTION = "initiatives";
 
 /** Published initiatives an admin chose to highlight, for the homepage. */
 export async function fetchHighlightedInitiatives(): Promise<Initiative[]> {
-  const snap = await getDocs(query(collection(db, COLLECTION), where("status", "==", "published"), where("featured", "==", true)));
+  const snap = await getDocsOnline(query(collection(db, COLLECTION), where("status", "==", "published"), where("featured", "==", true)));
   return snap.docs.map((d) => initiativeFrom(d.id, d.data()));
 }
 
 /** Every initiative, drafts included. Admins only. */
 export async function fetchAllInitiatives(): Promise<Initiative[]> {
-  const snap = await getDocs(collection(db, COLLECTION));
+  const snap = await getDocsOnline(collection(db, COLLECTION));
   return snap.docs.map((d) => initiativeFrom(d.id, d.data()));
 }
 

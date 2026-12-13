@@ -86,11 +86,12 @@ NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run dev
 
 ## Moderation desk
 
-The admin desk (`/admin`) has a sidebar grouped into **Review** (Stories, Community tips, Reports), **Content** (Library, Topics, Prompts) and **Records** (Log, Insights). Badges show what's waiting. On phones the sidebar becomes a scrollable row.
+The admin desk (`/admin`) has a sidebar grouped into **Review** (Stories, Community tips, Encouragement, Reports), **Content** (Library, Collections, Awareness, Topics, Prompts) and **Records** (Log, Insights). Badges show what's waiting. On phones the sidebar becomes a scrollable row. **[docs/admin-guide.md](docs/admin-guide.md) explains day-to-day running for admins**, including the free-plan limits.
 
 - **Stories / Community tips:** filter by Pending, Published, Archived & rejected (and Removed comments for stories), then approve or reject. **Edit text** fixes typos or removes personal details before approval; every edit is logged with an optional note. Published stories can be featured.
-- **Reports:** readers can report a published story or comment (reasons: private details, hurtful or unsafe, risky medical advice, spam, other). Reports are grouped by item. **Remove** archives the item with a private reason; **Keep it** dismisses the reports.
-- **Library, Topics, Prompts:** content management.
+- **Encouragement:** approve, reject or remove notes for the wall (the words can't be edited).
+- **Reports:** readers can report a published story, comment or encouragement note (reasons: private details, hurtful or unsafe, risky medical advice, spam, other). Reports are grouped by item. **Remove** archives the item with a private reason; **Keep it** dismisses the reports.
+- **Library, Collections, Awareness, Topics, Prompts:** content management (see the sections above).
 - **Log:** the append-only `moderationLog`, newest first, filterable by action.
 - **Insights:** admin-only numbers: submissions per month, story outcomes, reactions by type, stories by perspective and topic, library and tip categories, and the most-reacted stories (to help choose highlights). Nothing here is public.
 
@@ -103,6 +104,10 @@ Contributors can follow their stories, tips and resource suggestions at `/my-sub
 - The submission document itself stays private until it's published, so moderators' reasons are never shown to the sender.
 - The rules only allow an owner record in the same write that creates a new pending submission, so nobody can claim someone else's.
 - If anonymous sign-in is unavailable, or the rules aren't deployed yet, the submission is sent without tracking and nothing breaks.
+
+## Reading data in the browser
+
+Browser code reads Firestore through `getDocsOnline` / `getDocOnline` in `src/lib/firestore-read.ts`, not the SDK's `getDocs` / `getDoc` directly. The SDK quietly answers from its (empty) cache when the server can't be reached, which made pages say "nothing here yet" while offline. The wrappers throw an `unavailable` error instead, so pages show "couldn't load, try again", while still including the visitor's own just-made changes. Use them for any new reads.
 
 ## Content moderation model
 

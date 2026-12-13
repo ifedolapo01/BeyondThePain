@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { collection, getDocs } from "firebase/firestore";
+import { collection } from "firebase/firestore";
+import { getDocsOnline } from "@/lib/firestore-read";
 import { db } from "@/lib/firebase";
 import { effectiveStatus } from "@/lib/moderation";
 import { CONTRIBUTOR_TYPES, contributorTypeOf } from "@/lib/taxonomy";
@@ -114,9 +115,9 @@ export default function AdminInsights() {
     (async () => {
       try {
         const [storiesSnap, tipsSnap, librarySnap, topics] = await Promise.all([
-          getDocs(collection(db, "stories")),
-          getDocs(collection(db, "resources")),
-          getDocs(collection(db, "library")),
+          getDocsOnline(collection(db, "stories")),
+          getDocsOnline(collection(db, "resources")),
+          getDocsOnline(collection(db, "library")),
           fetchTopics({ activeOnly: false }).catch(() => []),
         ]);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any

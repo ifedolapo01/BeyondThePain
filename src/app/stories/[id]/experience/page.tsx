@@ -1,7 +1,8 @@
 "use client";
 
 import { use, useEffect, useState } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
+import { getDocOnline } from '@/lib/firestore-read';
 import { db } from '@/lib/firebase';
 import Link from 'next/link';
 import ExperienceMode, { StoryPart } from '@/components/ExperienceMode';
@@ -11,12 +12,13 @@ export default function StoryExperiencePage({ params }: { params: Promise<{ id: 
   const [parts, setParts] = useState<StoryPart[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const fetchStory = async () => {
       try {
         const docRef = doc(db, "stories", id);
-        const docSnap = await getDoc(docRef);
+        const docSnap = await getDocOnline(docRef);
 
         if (docSnap.exists()) {
           const data = docSnap.data();
@@ -70,7 +72,9 @@ export default function StoryExperiencePage({ params }: { params: Promise<{ id: 
         }
       } catch (error) {
         console.error("Error fetching story for experience:", error);
-        setNotFound(true);
+        // Refused means the story isn't public; anything else is a connection problem.
+        if ((error as { code?: string }).code === "permission-denied") setNotFound(true);
+        else setFailed(true);
       } finally {
         setLoading(false);
       }
@@ -85,6 +89,27 @@ export default function StoryExperiencePage({ params }: { params: Promise<{ id: 
     return (
       <div className="min-h-screen bg-black flex justify-center items-center">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white/50"></div>
+      </div>
+    );
+  }
+
+  if (failed) {
+    return (
+      <div role="alert" className="min-h-screen bg-black text-white flex flex-col justify-center items-center p-6 text-center">
+        <h1 className="text-2xl font-bold mb-4 font-serif">We couldn&apos;t load this story</h1>
+        <p className="text-gray-300 mb-8">Please check your connection and try again.</p>
+        <div className="flex flex-wrap justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-6 py-2 rounded-full bg-white text-black font-semibold hover:bg-gray-200 transition-colors"
+          >
+            Try again
+          </button>
+          <Link href={`/stories/${id}`} className="px-6 py-2 rounded-full border border-white/20 hover:bg-white/10 transition-colors">
+            Return to Story
+          </Link>
+        </div>
       </div>
     );
   }

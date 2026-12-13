@@ -5,15 +5,14 @@
 import {
   collection,
   doc,
-  getDoc,
-  getDocs,
   query,
   serverTimestamp,
   where,
   writeBatch,
   type DocumentReference,
-  type WriteBatch,
+  type WriteBatch
 } from "firebase/firestore";
+import { getDocsOnline, getDocOnline } from "@/lib/firestore-read";
 import { auth, db } from "@/lib/firebase";
 import { MAX_COLLECTION_STORIES, type CollectionStatus, type StoryCollection } from "@/lib/collections";
 
@@ -34,13 +33,13 @@ const byOrder = (a: StoryCollection, b: StoryCollection) => a.order - b.order ||
 
 /** Published collections, for the public stories page. */
 export async function fetchPublishedCollections(): Promise<StoryCollection[]> {
-  const snap = await getDocs(query(collection(db, COLLECTION), where("status", "==", "published")));
+  const snap = await getDocsOnline(query(collection(db, COLLECTION), where("status", "==", "published")));
   return snap.docs.map((d) => fromData(d.id, d.data())).sort(byOrder);
 }
 
 /** Every collection, drafts included. Admins only. */
 export async function fetchAllCollections(): Promise<StoryCollection[]> {
-  const snap = await getDocs(collection(db, COLLECTION));
+  const snap = await getDocsOnline(collection(db, COLLECTION));
   return snap.docs.map((d) => fromData(d.id, d.data())).sort(byOrder);
 }
 
@@ -70,7 +69,7 @@ export class CollectionExistsError extends Error {}
 /** Creates a collection. Fails with CollectionExistsError if the slug is taken. */
 export async function createCollection(c: StoryCollection): Promise<void> {
   const ref = doc(db, COLLECTION, c.slug);
-  if ((await getDoc(ref)).exists()) throw new CollectionExistsError(c.slug);
+  if ((await getDocOnline(ref)).exists()) throw new CollectionExistsError(c.slug);
   const batch = writeBatch(db);
   batch.set(ref, { ...fields(c), createdAt: serverTimestamp() });
   log(batch, "create", ref, null);
